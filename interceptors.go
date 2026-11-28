@@ -7,10 +7,13 @@ import (
 	"math/rand"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
+
+	"github.com/transcodely/transcodely-go/internal/gen/transcodely/v1/transcodelyv1connect"
 )
 
 // authInterceptor injects Authorization, User-Agent, and the calendar API
@@ -56,18 +59,38 @@ func streamingAuthInterceptor(cfg *config) connect.Interceptor {
 	}
 }
 
-// idempotencyInterceptor injects an Idempotency-Key header on the Create RPC of
-// every service when the caller did not supply one. Mutations on /Create
-// methods are the ones that benefit from server-side idempotency.
-func idempotencyInterceptor() connect.Interceptor {
+// idempotencyInterceptor injects an Idempotency-Key header, when the caller
+// did not supply one, on every call whose duplicate would do harm: each
+// service's Create, and the import state changes listed in keyedProcedures.
+// It runs outside retryInterceptor, so every retry of one call carries the
+// same key and the API gates the duplicate instead of executing it twice.
+// WithAutoIdempotency(false) turns it off.
+func idempotencyInterceptor(cfg *config) connect.Interceptor {
 	return connect.UnaryInterceptorFunc(func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
-			if isMutating(req.Spec().Procedure) && req.Header().Get("Idempotency-Key") == "" {
+			if cfg.idempotency && isMutating(req.Spec().Procedure) && req.Header().Get("Idempotency-Key") == "" {
 				req.Header().Set("Idempotency-Key", uuid.New().String())
 			}
 			return next(ctx, req)
 		}
 	})
+}
+
+// keyedProcedures are the non-Create RPCs that get an automatic
+// Idempotency-Key. A retried AddItems would append its items twice, and a
+// retried Start, Pause or Resume whose first attempt landed would be refused
+// with import_invalid_state.
+//
+// The list is deliberately not "every non-read RPC". The API does not replay
+// the stored response for a duplicate key: it answers already_exists
+// ("re-fetch the resource"). For a call that is naturally idempotent (an
+// Update, a Cancel of a specific ID) an unkeyed retry after a lost response
+// returns the real result, while a keyed one would return that conflict.
+var keyedProcedures = map[string]bool{
+	transcodelyv1connect.ImportServiceAddItemsProcedure: true,
+	transcodelyv1connect.ImportServiceStartProcedure:    true,
+	transcodelyv1connect.ImportServicePauseProcedure:    true,
+	transcodelyv1connect.ImportServiceResumeProcedure:   true,
 }
 
 // retryInterceptor retries transient failures with exponential backoff and
@@ -106,10 +129,11 @@ func retryInterceptor(cfg *config) connect.Interceptor {
 }
 
 func isMutating(procedure string) bool {
-	// Heuristic: only POST-shaped Create RPCs are auto-idempotent. Update,
-	// Cancel, Confirm, etc. already have a deterministic side-effect target
-	// (a specific entity ID) so a duplicate request is naturally idempotent.
-	return endsWith(procedure, "/Create")
+	// Create RPCs make a new entity per call, and keyedProcedures are the
+	// state changes whose duplicate is not harmless. Update, Cancel, Confirm,
+	// etc. already have a deterministic side-effect target (a specific entity
+	// ID) so a duplicate request is naturally idempotent.
+	return endsWith(procedure, "/Create") || keyedProcedures[procedure]
 }
 
 func endsWith(s, suffix string) bool {
@@ -124,10 +148,25 @@ func isRetryable(err error) bool {
 	}
 	switch connectErr.Code() {
 	case connect.CodeUnavailable, connect.CodeDeadlineExceeded,
-		connect.CodeAborted, connect.CodeResourceExhausted:
+		connect.CodeAborted:
 		return true
+	case connect.CodeResourceExhausted:
+		return isRateLimitCode(wireErrorCode(connectErr))
 	}
 	return false
+}
+
+// isRateLimitCode reports whether a resource_exhausted (HTTP 429) answer is a
+// rate limit, which clears by itself and is worth retrying, rather than a
+// quota refusal such as limit_exceeded (the app's spend cap) or
+// queue_limit_exceeded, which a retry cannot fix. Only the rate-limit shapes
+// are listed: no code, the generic resource_exhausted fallback, and any code
+// naming a rate limit. Every other code, including one this SDK has never
+// seen, is treated as a quota and surfaced at once.
+func isRateLimitCode(code string) bool {
+	return code == "" ||
+		code == connect.CodeResourceExhausted.String() ||
+		strings.Contains(code, "rate_limit")
 }
 
 func backoff(attempt int, err error) time.Duration {

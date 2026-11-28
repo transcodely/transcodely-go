@@ -19,6 +19,15 @@ func TestIsMutating(t *testing.T) {
 		{"/transcodely.v1.JobService/List", false},
 		{"/transcodely.v1.JobService/Update", false},
 		{"/transcodely.v1.JobService/Cancel", false},
+		{"/transcodely.v1.ImportService/Create", true},
+		{"/transcodely.v1.ImportService/AddItems", true},
+		{"/transcodely.v1.ImportService/Start", true},
+		{"/transcodely.v1.ImportService/Pause", true},
+		{"/transcodely.v1.ImportService/Resume", true},
+		{"/transcodely.v1.ImportService/Update", false},
+		{"/transcodely.v1.ImportService/Cancel", false},
+		{"/transcodely.v1.ImportService/Get", false},
+		{"/transcodely.v1.ImportService/ListItems", false},
 		{"/transcodely.v1.JobService/Watch", false},
 		// "/CreatePolicy" must NOT match — the suffix has to be exactly "/Create".
 		{"/transcodely.v1.PolicyService/CreatePolicy", false},
@@ -53,6 +62,11 @@ func TestIsRetryable(t *testing.T) {
 		{"DeadlineExceeded → retry", connect.NewError(connect.CodeDeadlineExceeded, errors.New("x")), true},
 		{"Aborted → retry", connect.NewError(connect.CodeAborted, errors.New("x")), true},
 		{"ResourceExhausted → retry", connect.NewError(connect.CodeResourceExhausted, errors.New("x")), true},
+		{"ResourceExhausted rate limit → retry", withErrorCode(connect.CodeResourceExhausted, "watch_rate_limited"), true},
+		{"ResourceExhausted generic → retry", withErrorCode(connect.CodeResourceExhausted, "resource_exhausted"), true},
+		{"ResourceExhausted limit_exceeded → no retry", withErrorCode(connect.CodeResourceExhausted, "limit_exceeded"), false},
+		{"ResourceExhausted queue_limit_exceeded → no retry", withErrorCode(connect.CodeResourceExhausted, "queue_limit_exceeded"), false},
+		{"ResourceExhausted unknown code → no retry", withErrorCode(connect.CodeResourceExhausted, "free_trial_unavailable_today"), false},
 		{"NotFound → no retry", connect.NewError(connect.CodeNotFound, errors.New("x")), false},
 		{"InvalidArgument → no retry", connect.NewError(connect.CodeInvalidArgument, errors.New("x")), false},
 		{"Unauthenticated → no retry", connect.NewError(connect.CodeUnauthenticated, errors.New("x")), false},
@@ -110,4 +124,10 @@ func TestInterceptorFunc_NilHandlersFallThrough(t *testing.T) {
 	if got := f.WrapStreamingClient(nil); got != nil {
 		t.Errorf("WrapStreamingClient with nil 'streamingClient' should return next (nil), got %T", got)
 	}
+}
+
+func withErrorCode(code connect.Code, errorCode string) *connect.Error {
+	ce := connect.NewError(code, errors.New("x"))
+	ce.Meta().Set("error-code", errorCode)
+	return ce
 }

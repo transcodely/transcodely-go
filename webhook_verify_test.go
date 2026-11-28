@@ -184,6 +184,15 @@ func TestConstructEvent_TypedAccessorsPerGroup(t *testing.T) {
 		{"video.ready", `{"id":"vid_1","object":"video"}`, func(e *WebhookEvent) bool { v, ok := e.Video(); return ok && v.GetId() == "vid_1" }},
 		{"video.failed", `{"id":"vid_1","object":"video"}`, func(e *WebhookEvent) bool { v, ok := e.Video(); return ok && v.GetId() == "vid_1" }},
 		{"app.updated", `{"id":"app_1","object":"app"}`, func(e *WebhookEvent) bool { a, ok := e.App(); return ok && a.GetId() == "app_1" }},
+		{"import.completed", `{"object":"import","id":"imp_a1b2c3d4e5f6","status":"completed","counts":{"succeeded":28,"failed":1,"skipped":1}}`, func(e *WebhookEvent) bool {
+			i, ok := e.Import()
+			return ok && i.GetId() == "imp_a1b2c3d4e5f6" && i.GetStatus() == ImportStatusCompleted && i.GetCounts().GetSucceeded() == 28
+		}},
+		{"import.paused", `{"object":"import","id":"imp_a1b2c3d4e5f6","status":"paused","pause_reason":"spend_cap_reached","max_spend_eur":10,"spent_eur":6.2,"reserved_eur":3.25}`, func(e *WebhookEvent) bool {
+			i, ok := e.Import()
+			return ok && i.GetStatus() == ImportStatusPaused && i.PauseReason != nil &&
+				i.GetPauseReason() == ImportPauseReasonSpendCapReached && i.GetReservedEur() == 3.25
+		}},
 	}
 	ts := int64(1716480293)
 	for _, c := range cases {

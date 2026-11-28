@@ -100,6 +100,16 @@ type (
 	VideoCostLine  = v1.VideoCostLine
 	VideoTextTrack = v1.VideoTextTrack
 
+	// TextTrackSource says where a caption file attached with
+	// [Videos.CreateTextTrack] comes from: exactly one of a URL
+	// (TextTrackSourceURL) or a direct upload of SizeBytes bytes
+	// (TextTrackSourceUpload wrapping a TextTrackUploadSource). Set it as
+	// &TextTrackSource{Source: &TextTrackSourceURL{Url: "https://..."}}.
+	TextTrackSource       = v1.TextTrackSource
+	TextTrackSourceURL    = v1.TextTrackSource_Url
+	TextTrackSourceUpload = v1.TextTrackSource_Upload
+	TextTrackUploadSource = v1.TextTrackUploadSource
+
 	// FreeTrial is an organization's free captions trial (see Videos.GetFreeTrial);
 	// FreeTrialOptions rides on the upload / URL-ingest params (FreeTrial field)
 	// and VideoFreeTrial reports on a Video how it used the trial.
@@ -142,6 +152,23 @@ type (
 	IngestRuleFilters = v1.IngestRuleFilters
 	IngestRuleAction  = v1.IngestRuleAction
 	StorageEvent      = v1.StorageEvent
+
+	// Import is one bulk import: its status (and PauseReason while paused),
+	// spend cap, spend so far, quote and per-status item counts. ImportItem
+	// is one of its sources and what became of it — the video it created,
+	// or why it failed (ImportItemError) or was skipped. ImportItemInput is a
+	// source as you submit it; ImportDefaults applies to every item that
+	// does not override it. See [Imports].
+	Import               = v1.Import
+	ImportSource         = v1.ImportSource
+	ImportDefaults       = v1.ImportDefaults
+	ImportTextTrackInput = v1.ImportTextTrackInput
+	ImportItemInput      = v1.ImportItemInput
+	ImportQuote          = v1.ImportQuote
+	ImportCounts         = v1.ImportCounts
+	ImportItem           = v1.ImportItem
+	ImportItemError      = v1.ImportItemError
+	ImportItemWarning    = v1.ImportItemWarning
 
 	App                 = v1.App
 	HostingConfig       = v1.HostingConfig
@@ -363,36 +390,45 @@ type (
 	VideoDeleteCaptionStyleResult     = v1.DeleteCaptionStyleResponse
 	VideoGetFreeTrialParams           = v1.GetFreeTrialRequest
 	VideoGetFreeTrialResult           = v1.GetFreeTrialResponse
-	PresetCreateParams                = v1.CreatePresetRequest
-	PresetUpdateParams                = v1.UpdatePresetRequest
-	PresetListParams                  = v1.ListPresetsRequest
-	OriginCreateParams                = v1.CreateOriginRequest
-	OriginUpdateParams                = v1.UpdateOriginRequest
-	OriginListParams                  = v1.ListOriginsRequest
-	AppCreateParams                   = v1.CreateAppRequest
-	AppUpdateParams                   = v1.UpdateAppRequest
-	AppListParams                     = v1.ListAppsRequest
-	AppUpdateHostingConfigParams      = v1.UpdateHostingConfigRequest
-	AppUpdatePlayerConfigParams       = v1.UpdatePlayerConfigRequest
-	AppUpdateSpendLimitParams         = v1.UpdateSpendLimitRequest
-	AppUpdateSpendLimitResponse       = v1.UpdateSpendLimitResponse
-	AppGetSpendParams                 = v1.GetSpendRequest
-	AppGetPricingParams               = v1.GetPricingRequest
-	APIKeyCreateParams                = v1.CreateAPIKeyRequest
-	APIKeyListParams                  = v1.ListAPIKeysRequest
-	OrgCreateParams                   = v1.CreateOrganizationRequest
-	OrgUpdateParams                   = v1.UpdateOrganizationRequest
-	OrgListParams                     = v1.ListOrganizationsRequest
-	MembershipListParams              = v1.ListMembershipsRequest
-	UserUpdateMeParams                = v1.UpdateMeRequest
-	UserListParams                    = v1.ListUsersRequest
-	UploadCreateParams                = v1.CreateUploadRequest
-	UploadCompleteParams              = v1.CompleteUploadRequest
-	VideoCreateFromUrlParams          = v1.CreateFromUrlRequest
-	MultipartCreateParams             = v1.CreateMultipartUploadRequest
-	MultipartPartURLsParams           = v1.GetUploadPartUrlsRequest
-	MultipartCompleteParams           = v1.CompleteMultipartUploadRequest
-	MultipartAbortParams              = v1.AbortMultipartUploadRequest
+
+	// VideoCreateTextTrackResult carries the new TextTrack and, for an upload
+	// source, the UploadUrl to PUT the file to and when it expires.
+	VideoCreateTextTrackParams         = v1.CreateTextTrackRequest
+	VideoCreateTextTrackResult         = v1.CreateTextTrackResponse
+	VideoCompleteTextTrackUploadParams = v1.CompleteTextTrackUploadRequest
+	VideoCompleteTextTrackUploadResult = v1.CompleteTextTrackUploadResponse
+	VideoDeleteTextTrackParams         = v1.DeleteTextTrackRequest
+	VideoDeleteTextTrackResult         = v1.DeleteTextTrackResponse
+	PresetCreateParams                 = v1.CreatePresetRequest
+	PresetUpdateParams                 = v1.UpdatePresetRequest
+	PresetListParams                   = v1.ListPresetsRequest
+	OriginCreateParams                 = v1.CreateOriginRequest
+	OriginUpdateParams                 = v1.UpdateOriginRequest
+	OriginListParams                   = v1.ListOriginsRequest
+	AppCreateParams                    = v1.CreateAppRequest
+	AppUpdateParams                    = v1.UpdateAppRequest
+	AppListParams                      = v1.ListAppsRequest
+	AppUpdateHostingConfigParams       = v1.UpdateHostingConfigRequest
+	AppUpdatePlayerConfigParams        = v1.UpdatePlayerConfigRequest
+	AppUpdateSpendLimitParams          = v1.UpdateSpendLimitRequest
+	AppUpdateSpendLimitResponse        = v1.UpdateSpendLimitResponse
+	AppGetSpendParams                  = v1.GetSpendRequest
+	AppGetPricingParams                = v1.GetPricingRequest
+	APIKeyCreateParams                 = v1.CreateAPIKeyRequest
+	APIKeyListParams                   = v1.ListAPIKeysRequest
+	OrgCreateParams                    = v1.CreateOrganizationRequest
+	OrgUpdateParams                    = v1.UpdateOrganizationRequest
+	OrgListParams                      = v1.ListOrganizationsRequest
+	MembershipListParams               = v1.ListMembershipsRequest
+	UserUpdateMeParams                 = v1.UpdateMeRequest
+	UserListParams                     = v1.ListUsersRequest
+	UploadCreateParams                 = v1.CreateUploadRequest
+	UploadCompleteParams               = v1.CompleteUploadRequest
+	VideoCreateFromUrlParams           = v1.CreateFromUrlRequest
+	MultipartCreateParams              = v1.CreateMultipartUploadRequest
+	MultipartPartURLsParams            = v1.GetUploadPartUrlsRequest
+	MultipartCompleteParams            = v1.CompleteMultipartUploadRequest
+	MultipartAbortParams               = v1.AbortMultipartUploadRequest
 
 	IngestRuleCreateParams = v1.CreateIngestRuleRequest
 	IngestRuleUpdateParams = v1.UpdateIngestRuleRequest
@@ -404,6 +440,30 @@ type (
 	// produce a job, why not when it would not, and — when it would — the
 	// exact CreateJobRequest the rule would submit.
 	IngestRuleTestResult = v1.TestIngestRuleResponse
+
+	// Bulk import requests and responses. The [Imports] methods return the
+	// Import (or an iterator) unwrapped; the Result aliases are the full
+	// response messages.
+	ImportCreateParams   = v1.CreateImportRequest
+	ImportCreateResult   = v1.CreateImportResponse
+	ImportAddItemsParams = v1.AddImportItemsRequest
+	ImportAddItemsResult = v1.AddImportItemsResponse
+	ImportGetParams      = v1.GetImportRequest
+	ImportGetResult      = v1.GetImportResponse
+	ImportListParams     = v1.ListImportsRequest
+	ImportListResult     = v1.ListImportsResponse
+	ImportStartParams    = v1.StartImportRequest
+	ImportStartResult    = v1.StartImportResponse
+	ImportUpdateParams   = v1.UpdateImportRequest
+	ImportUpdateResult   = v1.UpdateImportResponse
+	ImportPauseParams    = v1.PauseImportRequest
+	ImportPauseResult    = v1.PauseImportResponse
+	ImportResumeParams   = v1.ResumeImportRequest
+	ImportResumeResult   = v1.ResumeImportResponse
+	ImportCancelParams   = v1.CancelImportRequest
+	ImportCancelResult   = v1.CancelImportResponse
+	ImportItemListParams = v1.ListImportItemsRequest
+	ImportItemListResult = v1.ListImportItemsResponse
 
 	InvoiceListParams = v1.ListInvoicesRequest
 
@@ -495,6 +555,13 @@ type (
 
 	StorageEventSource = v1.StorageEventSource
 	StorageEventStatus = v1.StorageEventStatus
+
+	ImportStatus      = v1.ImportStatus
+	ImportPauseReason = v1.ImportPauseReason
+	ImportItemStatus  = v1.ImportItemStatus
+	ImportSourceType  = v1.ImportSourceType
+
+	VideoTextTrackStatus = v1.VideoTextTrackStatus
 
 	InvoiceStatus      = v1.InvoiceStatus
 	InvoiceLineType    = v1.InvoiceLineType
@@ -1019,4 +1086,62 @@ const (
 	StorageEventStatusSkipped     = v1.StorageEventStatus_STORAGE_EVENT_STATUS_SKIPPED
 	StorageEventStatusCreated     = v1.StorageEventStatus_STORAGE_EVENT_STATUS_CREATED
 	StorageEventStatusFailed      = v1.StorageEventStatus_STORAGE_EVENT_STATUS_FAILED
+)
+
+// ImportStatus values. Draft: created, items can be added, nothing fetched.
+// Running: items are being dispatched. Paused: no new items are dispatched
+// (Import.PauseReason says why); items already dispatched keep encoding.
+// Completed and Canceled are final.
+const (
+	ImportStatusUnspecified = v1.ImportStatus_IMPORT_STATUS_UNSPECIFIED
+	ImportStatusDraft       = v1.ImportStatus_IMPORT_STATUS_DRAFT
+	ImportStatusRunning     = v1.ImportStatus_IMPORT_STATUS_RUNNING
+	ImportStatusPaused      = v1.ImportStatus_IMPORT_STATUS_PAUSED
+	ImportStatusCompleted   = v1.ImportStatus_IMPORT_STATUS_COMPLETED
+	ImportStatusCanceled    = v1.ImportStatus_IMPORT_STATUS_CANCELED
+)
+
+// ImportPauseReason values — why an import is paused. SpendCapReached
+// resumes when [Imports.Update] raises the cap; the others need the cause
+// fixed (the app's spend limit, the account's billing, hosting) and then
+// [Imports.Resume]. Manual is [Imports.Pause].
+const (
+	ImportPauseReasonUnspecified        = v1.ImportPauseReason_IMPORT_PAUSE_REASON_UNSPECIFIED
+	ImportPauseReasonSpendCapReached    = v1.ImportPauseReason_IMPORT_PAUSE_REASON_SPEND_CAP_REACHED
+	ImportPauseReasonSpendLimitReached  = v1.ImportPauseReason_IMPORT_PAUSE_REASON_SPEND_LIMIT_REACHED
+	ImportPauseReasonBilling            = v1.ImportPauseReason_IMPORT_PAUSE_REASON_BILLING
+	ImportPauseReasonHostingUnavailable = v1.ImportPauseReason_IMPORT_PAUSE_REASON_HOSTING_UNAVAILABLE
+	ImportPauseReasonManual             = v1.ImportPauseReason_IMPORT_PAUSE_REASON_MANUAL
+)
+
+// ImportItemStatus values. Succeeded, Failed, Skipped (a duplicate
+// ExternalId; DuplicateOfItemId names the holder) and Canceled are final. A
+// failed item does not hold its ExternalId, so it can be retried in a new
+// import.
+const (
+	ImportItemStatusUnspecified = v1.ImportItemStatus_IMPORT_ITEM_STATUS_UNSPECIFIED
+	ImportItemStatusPending     = v1.ImportItemStatus_IMPORT_ITEM_STATUS_PENDING
+	ImportItemStatusRunning     = v1.ImportItemStatus_IMPORT_ITEM_STATUS_RUNNING
+	ImportItemStatusSucceeded   = v1.ImportItemStatus_IMPORT_ITEM_STATUS_SUCCEEDED
+	ImportItemStatusFailed      = v1.ImportItemStatus_IMPORT_ITEM_STATUS_FAILED
+	ImportItemStatusSkipped     = v1.ImportItemStatus_IMPORT_ITEM_STATUS_SKIPPED
+	ImportItemStatusCanceled    = v1.ImportItemStatus_IMPORT_ITEM_STATUS_CANCELED
+)
+
+// ImportSourceType values. Only URLs (a list of source URLs in the request)
+// is supported.
+const (
+	ImportSourceTypeUnspecified = v1.ImportSourceType_IMPORT_SOURCE_TYPE_UNSPECIFIED
+	ImportSourceTypeURLs        = v1.ImportSourceType_IMPORT_SOURCE_TYPE_URLS
+)
+
+// VideoTextTrackStatus values. Every served track is Ready. Only a track
+// attached with [Videos.CreateTextTrack] is ever Processing (its uploaded
+// file is awaited) or Failed (its file was refused; see
+// VideoTextTrack.FailureMessage).
+const (
+	VideoTextTrackStatusUnspecified = v1.VideoTextTrackStatus_VIDEO_TEXT_TRACK_STATUS_UNSPECIFIED
+	VideoTextTrackStatusProcessing  = v1.VideoTextTrackStatus_VIDEO_TEXT_TRACK_STATUS_PROCESSING
+	VideoTextTrackStatusReady       = v1.VideoTextTrackStatus_VIDEO_TEXT_TRACK_STATUS_READY
+	VideoTextTrackStatusFailed      = v1.VideoTextTrackStatus_VIDEO_TEXT_TRACK_STATUS_FAILED
 )

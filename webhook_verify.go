@@ -85,6 +85,15 @@ const (
 	EventTypeAppUpdated            EventType = "app.updated"
 	EventTypeAppSpendLimitWarning  EventType = "app.spend_limit_warning"
 	EventTypeAppSpendLimitExceeded EventType = "app.spend_limit_exceeded"
+	// EventTypeImportCompleted fires once per bulk import, when no item is
+	// pending or running any more (every item succeeded, failed, was skipped
+	// or was canceled). The payload is the Import: use [WebhookEvent.Import].
+	EventTypeImportCompleted EventType = "import.completed"
+	// EventTypeImportPaused fires each time a running import is paused for
+	// it: its spend cap would be exceeded by the next item, the app's monthly
+	// spend limit refused an item, a billing gate refused it, or hosting is
+	// unavailable. The payload is the Import, with PauseReason.
+	EventTypeImportPaused EventType = "import.paused"
 )
 
 // WebhookEventTypes is the full catalog of emittable event types (excludes the
@@ -114,6 +123,8 @@ var WebhookEventTypes = []EventType{
 	EventTypeAppUpdated,
 	EventTypeAppSpendLimitWarning,
 	EventTypeAppSpendLimitExceeded,
+	EventTypeImportCompleted,
+	EventTypeImportPaused,
 }
 
 // HealthWindow is the rolling window for [WebhookEndpoints.GetHealth].
@@ -286,6 +297,13 @@ func (e *WebhookEvent) App() (*App, bool) {
 	return a, ok
 }
 
+// Import returns the decoded Import and true for the import.completed and
+// import.paused events, else (nil, false).
+func (e *WebhookEvent) Import() (*Import, bool) {
+	i, ok := e.data.(*Import)
+	return i, ok
+}
+
 // SpendLimitNotification is the payload of the app.spend_limit_warning and
 // app.spend_limit_exceeded events. Unlike the resource-carrying events, these
 // carry a small notification object rather than a resource snapshot.
@@ -331,7 +349,7 @@ func (e *WebhookEvent) SpendLimit() (*SpendLimitNotification, bool) {
 }
 
 // Data returns the decoded resource snapshot (a *Job, *JobOutput, *Video,
-// *TranscriptInsights, or *App), or nil for an unrecognized event type. Use [WebhookEvent.RawData] to
+// *TranscriptInsights, *App, or *Import), or nil for an unrecognized event type. Use [WebhookEvent.RawData] to
 // inspect an unknown type's payload.
 func (e *WebhookEvent) Data() proto.Message { return e.data }
 
@@ -375,6 +393,8 @@ func resourceForEventType(t string) proto.Message {
 		return &v1.Video{}
 	case strings.HasPrefix(t, "app."):
 		return &v1.App{}
+	case strings.HasPrefix(t, "import."):
+		return &v1.Import{}
 	}
 	return nil
 }

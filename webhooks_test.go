@@ -25,8 +25,32 @@ func TestNew_WiresWebhookNamespaces(t *testing.T) {
 }
 
 func TestWebhookEventCatalog(t *testing.T) {
-	if len(WebhookEventTypes) != 24 {
-		t.Fatalf("WebhookEventTypes has %d entries, want 24", len(WebhookEventTypes))
+	// The api's domain.WebhookEventTypes(), in the same order. A change there
+	// must be mirrored here and in WebhookEventTypes.
+	want := []EventType{
+		"job.created", "job.succeeded", "job.failed", "job.canceled", "job.progress",
+		"job.insights.ready", "job.insights.failed",
+		"output.created", "output.ready", "output.failed", "output.progress",
+		"video.uploaded", "video.ready", "video.failed", "video.deleted",
+		"video.source_scheduled_for_deletion",
+		"video.insights.ready", "video.insights.failed",
+		"video.highlights.ready", "video.highlights.failed",
+		"app.created", "app.updated", "app.spend_limit_warning", "app.spend_limit_exceeded",
+		"import.completed", "import.paused",
+	}
+	if len(WebhookEventTypes) != 26 {
+		t.Fatalf("WebhookEventTypes has %d entries, want 26", len(WebhookEventTypes))
+	}
+	for i := range want {
+		if WebhookEventTypes[i] != want[i] {
+			t.Errorf("WebhookEventTypes[%d] = %q, want %q", i, WebhookEventTypes[i], want[i])
+		}
+	}
+	if EventTypeImportCompleted != "import.completed" {
+		t.Errorf("EventTypeImportCompleted = %q", EventTypeImportCompleted)
+	}
+	if EventTypeImportPaused != "import.paused" {
+		t.Errorf("EventTypeImportPaused = %q", EventTypeImportPaused)
 	}
 	for _, et := range WebhookEventTypes {
 		if et == "job.updated" {
@@ -111,6 +135,8 @@ func TestResourceForEventType(t *testing.T) {
 		// payloads, not App snapshots — they must NOT decode to *App.
 		{"app.spend_limit_warning", ""},
 		{"app.spend_limit_exceeded", ""},
+		{"import.completed", "*Import"},
+		{"import.paused", "*Import"},
 		{"subscription.created", ""},
 		{"", ""},
 	}
@@ -140,6 +166,8 @@ func typeName(v any) string {
 		return "*App"
 	case *v1.TranscriptInsights:
 		return "*TranscriptInsights"
+	case *v1.Import:
+		return "*Import"
 	}
 	return "unknown"
 }

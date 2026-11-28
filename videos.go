@@ -403,6 +403,80 @@ func (v *Videos) GetFreeTrial(ctx context.Context, params *VideoGetFreeTrialPara
 	return resp.Msg.GetFreeTrial(), nil
 }
 
+// CreateTextTrack attaches a caption file you already have (SubRip or WebVTT,
+// UTF-8, at most 5 MB) to a hosted video as an uploaded text track. Free. The
+// video may be ready or still processing; the app's managed hosting must be
+// on.
+//
+// Set params.Source to one of two shapes:
+//
+//   - &TextTrackSource{Source: &TextTrackSourceURL{Url: "https://..."}}: the
+//     file is downloaded, checked and attached during the call, and the
+//     returned TextTrack is "ready".
+//   - &TextTrackSource{Source: &TextTrackSourceUpload{Upload:
+//     &TextTrackUploadSource{SizeBytes: n}}}: the TextTrack is "processing"
+//     and the result carries UploadUrl, signed for exactly n bytes. PUT the
+//     file there before UploadUrlExpiresAt, then call
+//     [Videos.CompleteTextTrackUpload].
+//
+// A ready track is listed in Video.TextTracks, shown in the hosted player and,
+// when the video streams as HLS, added to its master playlist. It can be the
+// source of TranslateCaptions and GenerateInsights.
+//
+// Refused with invalid_argument and code text_track_invalid when the file is
+// not valid (the message says what is wrong and where) or text_track_too_large
+// when it is over 5 MB; with already_exists when the video already has an
+// uploaded track of that language and kind and Replace is false; and with
+// failed_precondition when hosting is off or the video is not ready or
+// processing.
+func (v *Videos) CreateTextTrack(ctx context.Context, params *VideoCreateTextTrackParams) (*VideoCreateTextTrackResult, error) {
+	if params == nil {
+		params = &VideoCreateTextTrackParams{}
+	}
+	resp, err := v.client.CreateTextTrack(ctx, connect.NewRequest(params))
+	if err != nil {
+		return nil, fromConnectError(err)
+	}
+	return resp.Msg, nil
+}
+
+// CompleteTextTrackUpload finishes a track created with an upload source once
+// its file has been PUT to the upload URL: the file is read, checked and
+// attached as a URL source is, and the track is returned "ready".
+//
+// A refused file marks the track "failed" (VideoTextTrack.FailureMessage says
+// why) and returns the same text_track_invalid or text_track_too_large error.
+// A file that was never uploaded is refused with failed_precondition and code
+// text_track_upload_missing, and the track stays "processing" so the upload
+// can be retried. Calling it again on a ready track returns the track
+// unchanged.
+func (v *Videos) CompleteTextTrackUpload(ctx context.Context, params *VideoCompleteTextTrackUploadParams) (*VideoTextTrack, error) {
+	if params == nil {
+		params = &VideoCompleteTextTrackUploadParams{}
+	}
+	resp, err := v.client.CompleteTextTrackUpload(ctx, connect.NewRequest(params))
+	if err != nil {
+		return nil, fromConnectError(err)
+	}
+	return resp.Msg.GetTextTrack(), nil
+}
+
+// DeleteTextTrack removes a track attached with [Videos.CreateTextTrack]: its
+// entry in the video's HLS master playlist, the track and its files. Free. It
+// returns the video with its text tracks as they are now. Only uploaded tracks
+// can be removed here (AI caption styles go through DeleteCaptionStyle); any
+// other track ID is a *NotFoundError with code text_track_not_found.
+func (v *Videos) DeleteTextTrack(ctx context.Context, params *VideoDeleteTextTrackParams) (*Video, error) {
+	if params == nil {
+		params = &VideoDeleteTextTrackParams{}
+	}
+	resp, err := v.client.DeleteTextTrack(ctx, connect.NewRequest(params))
+	if err != nil {
+		return nil, fromConnectError(err)
+	}
+	return resp.Msg.GetVideo(), nil
+}
+
 type videoWatchAdapter struct {
 	stream *connect.ServerStreamForClient[v1.WatchVideoResponse]
 }

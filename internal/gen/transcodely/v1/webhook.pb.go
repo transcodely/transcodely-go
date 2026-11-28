@@ -46,7 +46,7 @@ type WebhookEndpoint struct {
 	// "video.insights.ready", "video.insights.failed",
 	// "video.highlights.ready", "video.highlights.failed", "app.created",
 	// "app.updated", "app.spend_limit_warning",
-	// "app.spend_limit_exceeded", or "*".
+	// "app.spend_limit_exceeded", "import.completed", "import.paused", or "*".
 	// Keep in sync with domain.WebhookEventTypes() ("job.updated" does not exist).
 	EnabledEvents []string `protobuf:"bytes,5,rep,name=enabled_events,json=enabledEvents,proto3" json:"enabled_events,omitempty"`
 	// Operational status: "enabled" or "disabled".

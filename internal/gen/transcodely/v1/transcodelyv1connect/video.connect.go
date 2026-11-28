@@ -98,6 +98,15 @@ const (
 	// VideoServiceGetFreeTrialProcedure is the fully-qualified name of the VideoService's GetFreeTrial
 	// RPC.
 	VideoServiceGetFreeTrialProcedure = "/transcodely.v1.VideoService/GetFreeTrial"
+	// VideoServiceCreateTextTrackProcedure is the fully-qualified name of the VideoService's
+	// CreateTextTrack RPC.
+	VideoServiceCreateTextTrackProcedure = "/transcodely.v1.VideoService/CreateTextTrack"
+	// VideoServiceCompleteTextTrackUploadProcedure is the fully-qualified name of the VideoService's
+	// CompleteTextTrackUpload RPC.
+	VideoServiceCompleteTextTrackUploadProcedure = "/transcodely.v1.VideoService/CompleteTextTrackUpload"
+	// VideoServiceDeleteTextTrackProcedure is the fully-qualified name of the VideoService's
+	// DeleteTextTrack RPC.
+	VideoServiceDeleteTextTrackProcedure = "/transcodely.v1.VideoService/DeleteTextTrack"
 )
 
 // VideoServiceClient is a client for the transcodely.v1.VideoService service.
@@ -157,7 +166,8 @@ type VideoServiceClient interface {
 	GetSeoMarkup(context.Context, *connect.Request[v1.GetSeoMarkupRequest]) (*connect.Response[v1.GetSeoMarkupResponse], error)
 	// Generate AI insights (title suggestions, summary, key points, chapters,
 	// questions, key terms, highlights, topics) from a hosted video's existing
-	// AI captions, without transcribing again. Billed EUR 0.05 per video plus
+	// captions (AI captions, or a track attached with CreateTextTrack), without
+	// transcribing again. Billed EUR 0.05 per video plus
 	// EUR 0.005 per minute of source, charged only when the insights become
 	// ready. Returns the entry in "pending"; it also appears on Video.insights,
 	// and video.insights.ready or video.insights.failed fires when it finishes.
@@ -167,8 +177,11 @@ type VideoServiceClient interface {
 	// new call generates (and bills) a new entry; it replaces the ready one
 	// only when it becomes ready itself.
 	//
+	// When a language has both AI captions and a track attached with
+	// CreateTextTrack, the attached track is read.
+	//
 	// Refused with failed_precondition and code captions_required when the
-	// video has no AI captions, and insights_transcript_unavailable when the
+	// video has no captions, and insights_transcript_unavailable when the
 	// caption track has no transcript.
 	GenerateInsights(context.Context, *connect.Request[v1.GenerateInsightsRequest]) (*connect.Response[v1.GenerateInsightsResponse], error)
 	// Cut highlight clips from a hosted video: up to max_count short MP4s
@@ -202,14 +215,18 @@ type VideoServiceClient interface {
 	// off. Account refusals (spend limit, past due, suspended) are the same as
 	// CreateJob's.
 	GenerateHighlights(context.Context, *connect.Request[v1.GenerateHighlightsRequest]) (*connect.Response[v1.GenerateHighlightsResponse], error)
-	// Translate a hosted video's existing AI captions into other languages,
+	// Translate a hosted video's existing captions into other languages,
 	// without transcribing again. Creates one captions-only job on the video
 	// (input_video_id = the video) that reads the transcript of the source
-	// language's default caption style (VideoTextTrack.is_default) and
+	// language's track: a ready track attached with CreateTextTrack when the
+	// language has one (subtitles before captions), else its AI captions'
+	// default caption style (VideoTextTrack.is_default), and
 	// writes, per target language: a caption track (replacing any existing
 	// auto-generated track of that language on completion), its transcript
-	// renditions and, when the video streams as HLS, a caption rendition in
-	// the manifest. With include_insights (default true) and ready insights in
+	// renditions and, when the video streams as HLS and its stream carries the
+	// source language's AI captions, a caption rendition in the manifest
+	// (otherwise the translations are attached as sidecar files, in_manifest
+	// false). With include_insights (default true) and ready insights in
 	// the source language, the insights are translated too and appear as one
 	// more Video.insights entry per language (video.insights.ready fires).
 	//
@@ -225,7 +242,8 @@ type VideoServiceClient interface {
 	// translates (and bills) again and replaces the tracks.
 	//
 	// Refused with failed_precondition and code captions_required when the
-	// video has no AI captions, insights_transcript_unavailable when the
+	// video has no AI captions and no attached track, or the source language
+	// only has translations, insights_transcript_unavailable when the
 	// source track has no transcript, and with invalid_argument
 	// (parameter_invalid) when a target equals the source language or is not a
 	// supported translation language (the violation lists the supported codes).
@@ -328,6 +346,63 @@ type VideoServiceClient interface {
 	// "unavailable" with reason "user_required": the trial is for signed-in
 	// dashboard users.
 	GetFreeTrial(context.Context, *connect.Request[v1.GetFreeTrialRequest]) (*connect.Response[v1.GetFreeTrialResponse], error)
+	// Attaches a caption file you already have (SubRip or WebVTT) to a hosted
+	// video, by URL or by direct upload, as a text track with auto_generated
+	// false. Free. The video may be ready or still processing; the app's
+	// managed hosting must be on.
+	//
+	// With source.url the file is downloaded, checked and attached during the
+	// call: the track is "ready" in the response. With source.upload (giving
+	// the file's size_bytes) the track is "processing" and the response
+	// carries upload_url, signed for exactly that length; PUT the file there,
+	// then call CompleteTextTrackUpload.
+	//
+	// A ready track is listed in Video.text_tracks with its url and its
+	// transcript renditions (json, txt, md), shown in the hosted player, and,
+	// when the video streams as HLS, added to its master playlist as a
+	// subtitles rendition (in_manifest true; the playlist is purged from the
+	// CDN). While a video is still processing, or streams only as DASH, the
+	// track is attached as a sidecar file (in_manifest false); a video that
+	// finishes processing later gets it in its HLS playlist too. An uploaded
+	// track can be the source of TranslateCaptions and GenerateInsights.
+	//
+	// Refused with invalid_argument and code text_track_invalid when the file
+	// is not valid (the message says what is wrong and where), and
+	// text_track_too_large when it is over 5 MB; with already_exists when the
+	// video already has an uploaded track of that language and kind and
+	// replace is false; with failed_precondition when the app's managed
+	// hosting is off or the video is not ready or processing (still
+	// uploading, failed, archived); with not_found (video_not_found) for a
+	// video of another app; with failed_precondition and code
+	// captions_job_in_flight when replace would remove a track that a running
+	// translation job or a pending GenerateInsights pass is reading (the
+	// message names it); and with unavailable (caption_manifest_busy,
+	// translation_busy) when the video's captions were being changed at the
+	// same moment: nothing was attached, retry in a few seconds.
+	CreateTextTrack(context.Context, *connect.Request[v1.CreateTextTrackRequest]) (*connect.Response[v1.CreateTextTrackResponse], error)
+	// Finishes a track created with source.upload once its file has been PUT
+	// to upload_url: the file is read, checked and attached exactly as a
+	// source.url file is, and the track is returned "ready". A file that is
+	// refused marks the track "failed" with a failure_message and returns the
+	// same text_track_invalid or text_track_too_large error; a file that was
+	// never uploaded is refused with failed_precondition and code
+	// text_track_upload_missing, and the track stays "processing", so the
+	// upload can be retried. Calling it again on a ready
+	// track returns the track unchanged; on a failed one, the refusal again. A
+	// track superseded by a later CreateTextTrack of the same language and
+	// kind is not_found (text_track_not_found).
+	CompleteTextTrackUpload(context.Context, *connect.Request[v1.CompleteTextTrackUploadRequest]) (*connect.Response[v1.CompleteTextTrackUploadResponse], error)
+	// Removes a track attached with CreateTextTrack: its entry in the video's
+	// HLS master playlist (purged from the CDN), the track and its files.
+	// Free. Only uploaded tracks can be removed here; AI caption styles are
+	// removed with DeleteCaptionStyle. Refused with not_found
+	// (text_track_not_found) for a track that is not an uploaded track of this
+	// video, with failed_precondition and code captions_job_in_flight while a
+	// running translation job or a pending GenerateInsights pass reads the
+	// track (the message names it), and with unavailable (caption_manifest_busy, translation_busy)
+	// when the video's captions were being changed at the same moment: nothing
+	// was changed, retry in a few seconds.
+	DeleteTextTrack(context.Context, *connect.Request[v1.DeleteTextTrackRequest]) (*connect.Response[v1.DeleteTextTrackResponse], error)
 }
 
 // NewVideoServiceClient constructs a client for the transcodely.v1.VideoService service. By
@@ -479,6 +554,24 @@ func NewVideoServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(videoServiceMethods.ByName("GetFreeTrial")),
 			connect.WithClientOptions(opts...),
 		),
+		createTextTrack: connect.NewClient[v1.CreateTextTrackRequest, v1.CreateTextTrackResponse](
+			httpClient,
+			baseURL+VideoServiceCreateTextTrackProcedure,
+			connect.WithSchema(videoServiceMethods.ByName("CreateTextTrack")),
+			connect.WithClientOptions(opts...),
+		),
+		completeTextTrackUpload: connect.NewClient[v1.CompleteTextTrackUploadRequest, v1.CompleteTextTrackUploadResponse](
+			httpClient,
+			baseURL+VideoServiceCompleteTextTrackUploadProcedure,
+			connect.WithSchema(videoServiceMethods.ByName("CompleteTextTrackUpload")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteTextTrack: connect.NewClient[v1.DeleteTextTrackRequest, v1.DeleteTextTrackResponse](
+			httpClient,
+			baseURL+VideoServiceDeleteTextTrackProcedure,
+			connect.WithSchema(videoServiceMethods.ByName("DeleteTextTrack")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -507,6 +600,9 @@ type videoServiceClient struct {
 	setDefaultCaptionStyle  *connect.Client[v1.SetDefaultCaptionStyleRequest, v1.SetDefaultCaptionStyleResponse]
 	deleteCaptionStyle      *connect.Client[v1.DeleteCaptionStyleRequest, v1.DeleteCaptionStyleResponse]
 	getFreeTrial            *connect.Client[v1.GetFreeTrialRequest, v1.GetFreeTrialResponse]
+	createTextTrack         *connect.Client[v1.CreateTextTrackRequest, v1.CreateTextTrackResponse]
+	completeTextTrackUpload *connect.Client[v1.CompleteTextTrackUploadRequest, v1.CompleteTextTrackUploadResponse]
+	deleteTextTrack         *connect.Client[v1.DeleteTextTrackRequest, v1.DeleteTextTrackResponse]
 }
 
 // CreateUpload calls transcodely.v1.VideoService.CreateUpload.
@@ -624,6 +720,21 @@ func (c *videoServiceClient) GetFreeTrial(ctx context.Context, req *connect.Requ
 	return c.getFreeTrial.CallUnary(ctx, req)
 }
 
+// CreateTextTrack calls transcodely.v1.VideoService.CreateTextTrack.
+func (c *videoServiceClient) CreateTextTrack(ctx context.Context, req *connect.Request[v1.CreateTextTrackRequest]) (*connect.Response[v1.CreateTextTrackResponse], error) {
+	return c.createTextTrack.CallUnary(ctx, req)
+}
+
+// CompleteTextTrackUpload calls transcodely.v1.VideoService.CompleteTextTrackUpload.
+func (c *videoServiceClient) CompleteTextTrackUpload(ctx context.Context, req *connect.Request[v1.CompleteTextTrackUploadRequest]) (*connect.Response[v1.CompleteTextTrackUploadResponse], error) {
+	return c.completeTextTrackUpload.CallUnary(ctx, req)
+}
+
+// DeleteTextTrack calls transcodely.v1.VideoService.DeleteTextTrack.
+func (c *videoServiceClient) DeleteTextTrack(ctx context.Context, req *connect.Request[v1.DeleteTextTrackRequest]) (*connect.Response[v1.DeleteTextTrackResponse], error) {
+	return c.deleteTextTrack.CallUnary(ctx, req)
+}
+
 // VideoServiceHandler is an implementation of the transcodely.v1.VideoService service.
 type VideoServiceHandler interface {
 	// Create a presigned upload URL for direct browser/client upload.
@@ -681,7 +792,8 @@ type VideoServiceHandler interface {
 	GetSeoMarkup(context.Context, *connect.Request[v1.GetSeoMarkupRequest]) (*connect.Response[v1.GetSeoMarkupResponse], error)
 	// Generate AI insights (title suggestions, summary, key points, chapters,
 	// questions, key terms, highlights, topics) from a hosted video's existing
-	// AI captions, without transcribing again. Billed EUR 0.05 per video plus
+	// captions (AI captions, or a track attached with CreateTextTrack), without
+	// transcribing again. Billed EUR 0.05 per video plus
 	// EUR 0.005 per minute of source, charged only when the insights become
 	// ready. Returns the entry in "pending"; it also appears on Video.insights,
 	// and video.insights.ready or video.insights.failed fires when it finishes.
@@ -691,8 +803,11 @@ type VideoServiceHandler interface {
 	// new call generates (and bills) a new entry; it replaces the ready one
 	// only when it becomes ready itself.
 	//
+	// When a language has both AI captions and a track attached with
+	// CreateTextTrack, the attached track is read.
+	//
 	// Refused with failed_precondition and code captions_required when the
-	// video has no AI captions, and insights_transcript_unavailable when the
+	// video has no captions, and insights_transcript_unavailable when the
 	// caption track has no transcript.
 	GenerateInsights(context.Context, *connect.Request[v1.GenerateInsightsRequest]) (*connect.Response[v1.GenerateInsightsResponse], error)
 	// Cut highlight clips from a hosted video: up to max_count short MP4s
@@ -726,14 +841,18 @@ type VideoServiceHandler interface {
 	// off. Account refusals (spend limit, past due, suspended) are the same as
 	// CreateJob's.
 	GenerateHighlights(context.Context, *connect.Request[v1.GenerateHighlightsRequest]) (*connect.Response[v1.GenerateHighlightsResponse], error)
-	// Translate a hosted video's existing AI captions into other languages,
+	// Translate a hosted video's existing captions into other languages,
 	// without transcribing again. Creates one captions-only job on the video
 	// (input_video_id = the video) that reads the transcript of the source
-	// language's default caption style (VideoTextTrack.is_default) and
+	// language's track: a ready track attached with CreateTextTrack when the
+	// language has one (subtitles before captions), else its AI captions'
+	// default caption style (VideoTextTrack.is_default), and
 	// writes, per target language: a caption track (replacing any existing
 	// auto-generated track of that language on completion), its transcript
-	// renditions and, when the video streams as HLS, a caption rendition in
-	// the manifest. With include_insights (default true) and ready insights in
+	// renditions and, when the video streams as HLS and its stream carries the
+	// source language's AI captions, a caption rendition in the manifest
+	// (otherwise the translations are attached as sidecar files, in_manifest
+	// false). With include_insights (default true) and ready insights in
 	// the source language, the insights are translated too and appear as one
 	// more Video.insights entry per language (video.insights.ready fires).
 	//
@@ -749,7 +868,8 @@ type VideoServiceHandler interface {
 	// translates (and bills) again and replaces the tracks.
 	//
 	// Refused with failed_precondition and code captions_required when the
-	// video has no AI captions, insights_transcript_unavailable when the
+	// video has no AI captions and no attached track, or the source language
+	// only has translations, insights_transcript_unavailable when the
 	// source track has no transcript, and with invalid_argument
 	// (parameter_invalid) when a target equals the source language or is not a
 	// supported translation language (the violation lists the supported codes).
@@ -852,6 +972,63 @@ type VideoServiceHandler interface {
 	// "unavailable" with reason "user_required": the trial is for signed-in
 	// dashboard users.
 	GetFreeTrial(context.Context, *connect.Request[v1.GetFreeTrialRequest]) (*connect.Response[v1.GetFreeTrialResponse], error)
+	// Attaches a caption file you already have (SubRip or WebVTT) to a hosted
+	// video, by URL or by direct upload, as a text track with auto_generated
+	// false. Free. The video may be ready or still processing; the app's
+	// managed hosting must be on.
+	//
+	// With source.url the file is downloaded, checked and attached during the
+	// call: the track is "ready" in the response. With source.upload (giving
+	// the file's size_bytes) the track is "processing" and the response
+	// carries upload_url, signed for exactly that length; PUT the file there,
+	// then call CompleteTextTrackUpload.
+	//
+	// A ready track is listed in Video.text_tracks with its url and its
+	// transcript renditions (json, txt, md), shown in the hosted player, and,
+	// when the video streams as HLS, added to its master playlist as a
+	// subtitles rendition (in_manifest true; the playlist is purged from the
+	// CDN). While a video is still processing, or streams only as DASH, the
+	// track is attached as a sidecar file (in_manifest false); a video that
+	// finishes processing later gets it in its HLS playlist too. An uploaded
+	// track can be the source of TranslateCaptions and GenerateInsights.
+	//
+	// Refused with invalid_argument and code text_track_invalid when the file
+	// is not valid (the message says what is wrong and where), and
+	// text_track_too_large when it is over 5 MB; with already_exists when the
+	// video already has an uploaded track of that language and kind and
+	// replace is false; with failed_precondition when the app's managed
+	// hosting is off or the video is not ready or processing (still
+	// uploading, failed, archived); with not_found (video_not_found) for a
+	// video of another app; with failed_precondition and code
+	// captions_job_in_flight when replace would remove a track that a running
+	// translation job or a pending GenerateInsights pass is reading (the
+	// message names it); and with unavailable (caption_manifest_busy,
+	// translation_busy) when the video's captions were being changed at the
+	// same moment: nothing was attached, retry in a few seconds.
+	CreateTextTrack(context.Context, *connect.Request[v1.CreateTextTrackRequest]) (*connect.Response[v1.CreateTextTrackResponse], error)
+	// Finishes a track created with source.upload once its file has been PUT
+	// to upload_url: the file is read, checked and attached exactly as a
+	// source.url file is, and the track is returned "ready". A file that is
+	// refused marks the track "failed" with a failure_message and returns the
+	// same text_track_invalid or text_track_too_large error; a file that was
+	// never uploaded is refused with failed_precondition and code
+	// text_track_upload_missing, and the track stays "processing", so the
+	// upload can be retried. Calling it again on a ready
+	// track returns the track unchanged; on a failed one, the refusal again. A
+	// track superseded by a later CreateTextTrack of the same language and
+	// kind is not_found (text_track_not_found).
+	CompleteTextTrackUpload(context.Context, *connect.Request[v1.CompleteTextTrackUploadRequest]) (*connect.Response[v1.CompleteTextTrackUploadResponse], error)
+	// Removes a track attached with CreateTextTrack: its entry in the video's
+	// HLS master playlist (purged from the CDN), the track and its files.
+	// Free. Only uploaded tracks can be removed here; AI caption styles are
+	// removed with DeleteCaptionStyle. Refused with not_found
+	// (text_track_not_found) for a track that is not an uploaded track of this
+	// video, with failed_precondition and code captions_job_in_flight while a
+	// running translation job or a pending GenerateInsights pass reads the
+	// track (the message names it), and with unavailable (caption_manifest_busy, translation_busy)
+	// when the video's captions were being changed at the same moment: nothing
+	// was changed, retry in a few seconds.
+	DeleteTextTrack(context.Context, *connect.Request[v1.DeleteTextTrackRequest]) (*connect.Response[v1.DeleteTextTrackResponse], error)
 }
 
 // NewVideoServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -999,6 +1176,24 @@ func NewVideoServiceHandler(svc VideoServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(videoServiceMethods.ByName("GetFreeTrial")),
 		connect.WithHandlerOptions(opts...),
 	)
+	videoServiceCreateTextTrackHandler := connect.NewUnaryHandler(
+		VideoServiceCreateTextTrackProcedure,
+		svc.CreateTextTrack,
+		connect.WithSchema(videoServiceMethods.ByName("CreateTextTrack")),
+		connect.WithHandlerOptions(opts...),
+	)
+	videoServiceCompleteTextTrackUploadHandler := connect.NewUnaryHandler(
+		VideoServiceCompleteTextTrackUploadProcedure,
+		svc.CompleteTextTrackUpload,
+		connect.WithSchema(videoServiceMethods.ByName("CompleteTextTrackUpload")),
+		connect.WithHandlerOptions(opts...),
+	)
+	videoServiceDeleteTextTrackHandler := connect.NewUnaryHandler(
+		VideoServiceDeleteTextTrackProcedure,
+		svc.DeleteTextTrack,
+		connect.WithSchema(videoServiceMethods.ByName("DeleteTextTrack")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/transcodely.v1.VideoService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case VideoServiceCreateUploadProcedure:
@@ -1047,6 +1242,12 @@ func NewVideoServiceHandler(svc VideoServiceHandler, opts ...connect.HandlerOpti
 			videoServiceDeleteCaptionStyleHandler.ServeHTTP(w, r)
 		case VideoServiceGetFreeTrialProcedure:
 			videoServiceGetFreeTrialHandler.ServeHTTP(w, r)
+		case VideoServiceCreateTextTrackProcedure:
+			videoServiceCreateTextTrackHandler.ServeHTTP(w, r)
+		case VideoServiceCompleteTextTrackUploadProcedure:
+			videoServiceCompleteTextTrackUploadHandler.ServeHTTP(w, r)
+		case VideoServiceDeleteTextTrackProcedure:
+			videoServiceDeleteTextTrackHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1146,4 +1347,16 @@ func (UnimplementedVideoServiceHandler) DeleteCaptionStyle(context.Context, *con
 
 func (UnimplementedVideoServiceHandler) GetFreeTrial(context.Context, *connect.Request[v1.GetFreeTrialRequest]) (*connect.Response[v1.GetFreeTrialResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("transcodely.v1.VideoService.GetFreeTrial is not implemented"))
+}
+
+func (UnimplementedVideoServiceHandler) CreateTextTrack(context.Context, *connect.Request[v1.CreateTextTrackRequest]) (*connect.Response[v1.CreateTextTrackResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("transcodely.v1.VideoService.CreateTextTrack is not implemented"))
+}
+
+func (UnimplementedVideoServiceHandler) CompleteTextTrackUpload(context.Context, *connect.Request[v1.CompleteTextTrackUploadRequest]) (*connect.Response[v1.CompleteTextTrackUploadResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("transcodely.v1.VideoService.CompleteTextTrackUpload is not implemented"))
+}
+
+func (UnimplementedVideoServiceHandler) DeleteTextTrack(context.Context, *connect.Request[v1.DeleteTextTrackRequest]) (*connect.Response[v1.DeleteTextTrackResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("transcodely.v1.VideoService.DeleteTextTrack is not implemented"))
 }

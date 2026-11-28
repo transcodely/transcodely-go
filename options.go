@@ -62,7 +62,10 @@ func WithHTTPClient(client *http.Client) Option {
 }
 
 // WithMaxRetries sets how many times the SDK retries a transient failure
-// (network errors, 5xx, 429, 503) before giving up. Defaults to 2.
+// (network errors, 503, rate-limit 429s) before giving up. Defaults to 2.
+// A 429 that is a quota refusal rather than a rate limit — limit_exceeded,
+// queue_limit_exceeded and the like — is never retried: it comes back at once
+// as a *RateLimitError whose ErrorCode() names the quota.
 // Set to 0 to disable retries.
 func WithMaxRetries(n int) Option {
 	return func(c *config) {

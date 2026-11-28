@@ -7,6 +7,7 @@ import (
 	"math/rand"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -124,10 +125,25 @@ func isRetryable(err error) bool {
 	}
 	switch connectErr.Code() {
 	case connect.CodeUnavailable, connect.CodeDeadlineExceeded,
-		connect.CodeAborted, connect.CodeResourceExhausted:
+		connect.CodeAborted:
 		return true
+	case connect.CodeResourceExhausted:
+		return isRateLimitCode(wireErrorCode(connectErr))
 	}
 	return false
+}
+
+// isRateLimitCode reports whether a resource_exhausted (HTTP 429) answer is a
+// rate limit, which clears by itself and is worth retrying, rather than a
+// quota refusal such as limit_exceeded (the app's spend cap) or
+// queue_limit_exceeded, which a retry cannot fix. Only the rate-limit shapes
+// are listed: no code, the generic resource_exhausted fallback, and any code
+// naming a rate limit. Every other code, including one this SDK has never
+// seen, is treated as a quota and surfaced at once.
+func isRateLimitCode(code string) bool {
+	return code == "" ||
+		code == connect.CodeResourceExhausted.String() ||
+		strings.Contains(code, "rate_limit")
 }
 
 func backoff(attempt int, err error) time.Duration {

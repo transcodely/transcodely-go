@@ -89,6 +89,12 @@ type ConflictError struct{ baseError }
 
 // RateLimitError indicates a 429: quota or rate limit exceeded. RetryAfter
 // reflects the `Retry-After` response header.
+//
+// ErrorCode() tells the two apart. A rate limit (no code, "resource_exhausted",
+// or a code naming a rate limit such as "watch_rate_limited") is retried by the
+// client before it reaches you. A quota refusal ("limit_exceeded",
+// "queue_limit_exceeded", ...) is returned on the first answer, because waiting
+// does not clear it.
 type RateLimitError struct {
 	baseError
 	RetryAfter time.Duration
@@ -151,6 +157,14 @@ func fromConnectError(err error) error {
 	// feature_error) or specific code, and per-field violations whose
 	// descriptions read "[<code>] <message>".
 	applyErrorDetails(&base, connectErr.Details())
+
+	// Last, the `error-code` response header: the API stamps its stable
+	// discriminator there on every error, and for refusals that carry no
+	// ErrorDetails (limit_exceeded, queue_limit_exceeded, ...) it is the only
+	// place the code travels.
+	if base.code == "" && connectErr.Meta() != nil {
+		base.code = connectErr.Meta().Get("error-code")
+	}
 
 	if connectErr.Meta() != nil {
 		if rid := connectErr.Meta().Get("X-Request-Id"); rid != "" {
@@ -215,6 +229,24 @@ func applyErrorDetails(base *baseError, details []*connect.ErrorDetail) {
 		}
 		return
 	}
+}
+
+// wireErrorCode returns the machine-readable code an error carries, looked up
+// in the same order fromConnectError uses: a JSON envelope in the message, a
+// transcodely.v1.ErrorDetails detail, then the `error-code` header.
+func wireErrorCode(connectErr *connect.Error) string {
+	if payload := parseErrorPayload(connectErr.Message()); payload != nil && payload.Code != "" {
+		return payload.Code
+	}
+	var base baseError
+	applyErrorDetails(&base, connectErr.Details())
+	if base.code != "" {
+		return base.code
+	}
+	if connectErr.Meta() != nil {
+		return connectErr.Meta().Get("error-code")
+	}
+	return ""
 }
 
 func parseErrorPayload(message string) *errorPayload {

@@ -133,6 +133,11 @@ type wireServer struct {
 
 func newWireServer(t *testing.T, replies ...wireReply) (*Client, *wireServer) {
 	t.Helper()
+	return newWireServerWith(t, []Option{WithMaxRetries(0)}, replies...)
+}
+
+func newWireServerWith(t *testing.T, opts []Option, replies ...wireReply) (*Client, *wireServer) {
+	t.Helper()
 	ws := &wireServer{replies: replies}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
@@ -161,7 +166,7 @@ func newWireServer(t *testing.T, replies ...wireReply) (*Client, *wireServer) {
 		_, _ = w.Write([]byte(reply.body))
 	}))
 	t.Cleanup(srv.Close)
-	client, err := New("ak_test", WithBaseURL(srv.URL), WithMaxRetries(0))
+	client, err := New("ak_test", append([]Option{WithBaseURL(srv.URL)}, opts...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -572,5 +577,93 @@ func TestVideos_DeleteTextTrack_WireShape(t *testing.T) {
 	var nf *NotFoundError
 	if !errors.As(err, &nf) || nf.ErrorCode() != "text_track_not_found" {
 		t.Errorf("error = %T %v, want *NotFoundError with text_track_not_found", err, err)
+	}
+}
+
+// ---------- idempotency ----------
+
+// The import RPCs that change state are retried on transient failures, so
+// each must carry an Idempotency-Key, and the SAME key on every attempt:
+// otherwise a retry after a lost response appends the items twice
+// (AddItems) or answers a spurious import_invalid_state (Start, Pause,
+// Resume). The first answer here is a 503, the second a 200.
+func TestImports_StateChangingRPCsSendOneIdempotencyKeyAcrossRetries(t *testing.T) {
+	unavailable := wireReply{status: http.StatusServiceUnavailable, body: `{"code":"unavailable","message":"try again"}`, headers: map[string]string{"Retry-After": "0"}}
+	ok := wireReply{body: draftImportJSON}
+	for _, tc := range []struct {
+		rpc  string
+		call func(*Client) error
+	}{
+		{"Create", func(c *Client) error {
+			_, err := c.Imports.Create(context.Background(), &ImportCreateParams{Items: []*ImportItemInput{{Url: "https://cdn.example.com/a.mp4"}}})
+			return err
+		}},
+		{"AddItems", func(c *Client) error {
+			_, err := c.Imports.AddItems(context.Background(), &ImportAddItemsParams{Id: "imp_a1b2c3d4e5f6", Items: []*ImportItemInput{{Url: "https://cdn.example.com/b.mp4"}}})
+			return err
+		}},
+		{"Start", func(c *Client) error {
+			_, err := c.Imports.Start(context.Background(), &ImportStartParams{Id: "imp_a1b2c3d4e5f6", MaxSpendEur: proto.Float64(10)})
+			return err
+		}},
+		{"Pause", func(c *Client) error { _, err := c.Imports.Pause(context.Background(), "imp_a1b2c3d4e5f6"); return err }},
+		{"Resume", func(c *Client) error {
+			_, err := c.Imports.Resume(context.Background(), "imp_a1b2c3d4e5f6")
+			return err
+		}},
+	} {
+		t.Run(tc.rpc, func(t *testing.T) {
+			client, ws := newWireServerWith(t, []Option{WithMaxRetries(2)}, unavailable, ok)
+			if err := tc.call(client); err != nil {
+				t.Fatalf("%s: %v", tc.rpc, err)
+			}
+			if len(ws.reqs) != 2 {
+				t.Fatalf("requests = %d, want 2 (one 503, one retry)", len(ws.reqs))
+			}
+			first, second := ws.reqs[0].Headers.Get("Idempotency-Key"), ws.reqs[1].Headers.Get("Idempotency-Key")
+			if first == "" {
+				t.Fatalf("%s sent no Idempotency-Key", tc.rpc)
+			}
+			if second != first {
+				t.Errorf("retry Idempotency-Key = %q, want the first attempt's %q", second, first)
+			}
+		})
+	}
+}
+
+// Two separate calls get two different keys: the key identifies one logical
+// call, not the procedure.
+func TestImports_EachCallGetsItsOwnIdempotencyKey(t *testing.T) {
+	client, ws := newWireServer(t, wireReply{body: draftImportJSON})
+	for range 2 {
+		if _, err := client.Imports.Pause(context.Background(), "imp_a1b2c3d4e5f6"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, b := ws.reqs[0].Headers.Get("Idempotency-Key"), ws.reqs[1].Headers.Get("Idempotency-Key")
+	if a == "" || a == b {
+		t.Errorf("keys = %q, %q; want two different non-empty keys", a, b)
+	}
+}
+
+// Reads never carry a key.
+func TestImports_ReadsSendNoIdempotencyKey(t *testing.T) {
+	client, ws := newWireServer(t, wireReply{body: draftImportJSON})
+	if _, err := client.Imports.Get(context.Background(), "imp_a1b2c3d4e5f6"); err != nil {
+		t.Fatal(err)
+	}
+	if got := ws.only(t).Headers.Get("Idempotency-Key"); got != "" {
+		t.Errorf("Get sent Idempotency-Key %q, want none", got)
+	}
+}
+
+// WithAutoIdempotency(false) turns the automatic key off.
+func TestWithAutoIdempotencyFalse_SendsNoKey(t *testing.T) {
+	client, ws := newWireServerWith(t, []Option{WithMaxRetries(0), WithAutoIdempotency(false)}, wireReply{body: draftImportJSON})
+	if _, err := client.Imports.Create(context.Background(), &ImportCreateParams{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := ws.only(t).Headers.Get("Idempotency-Key"); got != "" {
+		t.Errorf("Create sent Idempotency-Key %q with WithAutoIdempotency(false), want none", got)
 	}
 }

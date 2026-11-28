@@ -117,7 +117,7 @@ func New(apiKey string, opts ...Option) (*Client, error) {
 		connect.WithCodec(jsonCodec),
 		connect.WithInterceptors(
 			authInterceptor(cfg),
-			idempotencyInterceptor(),
+			idempotencyInterceptor(cfg),
 			retryInterceptor(cfg),
 		),
 	}

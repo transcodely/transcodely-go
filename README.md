@@ -819,6 +819,25 @@ if t := video.GetTruncation(); t != nil {
 A truncated video stays shortened. To get all of it, add a payment method and
 upload the file again.
 
+## Billing setup
+
+`Billing.CreateBillingSession` (dashboard session token plus `WithOrganization`)
+returns either a portal `Session` or, while the organization's billing setup is
+incomplete, a hosted `Checkout`. Send the browser to whichever is set.
+`CreateBillingPortalSession` is deprecated: it returns nil when the answer is a
+checkout.
+
+```go
+res, err := client.Billing.CreateBillingSession(ctx)
+if err != nil {
+    log.Fatal(err)
+}
+redirect := res.GetSession().GetUrl()
+if c := res.GetCheckout(); c != nil {
+    redirect = c.GetUrl()
+}
+```
+
 ## Vimeo import: not available yet
 
 The protos and `Imports.Preview`, `Imports.UpdateSourceCredentials` and

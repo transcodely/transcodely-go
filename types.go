@@ -1312,7 +1312,7 @@ const (
 type (
 	// BillingCheckoutSession is a hosted checkout page that saves a payment
 	// method and completes the organization's billing setup in one step.
-	// [Billing.CreatePaymentSetupSession] returns it instead of a
+	// [Billing.CreateBillingSession] returns it instead of a
 	// BillingPortalSession while that setup has not been completed.
 	BillingCheckoutSession = v1.BillingCheckoutSession
 

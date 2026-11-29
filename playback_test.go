@@ -614,9 +614,9 @@ func TestImports_UpdateSourceCredentialsAndExportMapping(t *testing.T) {
 
 // ---------- Billing setup, sign-up attribution ----------
 
-func TestBilling_CreatePaymentSetupSession_ReturnsCheckout(t *testing.T) {
+func TestBilling_CreateBillingSession_ReturnsCheckout(t *testing.T) {
 	client, ws := newWireServer(t, wireReply{body: `{"checkout":{"object":"billing_checkout_session","url":"https://pay.example/c/1","expires_at":"2026-11-29T11:00:00Z"}}`})
-	res, err := client.Billing.CreatePaymentSetupSession(context.Background())
+	res, err := client.Billing.CreateBillingSession(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}

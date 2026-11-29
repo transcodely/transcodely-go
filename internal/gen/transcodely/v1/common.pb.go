@@ -572,8 +572,9 @@ type BillingStanding int32
 const (
 	BillingStanding_BILLING_STANDING_UNSPECIFIED BillingStanding = 0
 	// No payment method on file, and this organization is required to have one.
-	// Usage limits resolve to the free tier's — short outputs, economy quality,
-	// one job at a time — whatever plan the account is assigned. Free-tier usage
+	// Usage limits resolve to the free tier's — short outputs, economy and
+	// standard quality (premium needs a payment method), one job at a time —
+	// whatever plan the account is assigned. Free-tier usage
 	// is recorded but never invoiced.
 	//
 	// Not a penalty. An organization exempt from the payment-method requirement

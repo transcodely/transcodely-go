@@ -1145,3 +1145,183 @@ const (
 	VideoTextTrackStatusReady       = v1.VideoTextTrackStatus_VIDEO_TEXT_TRACK_STATUS_READY
 	VideoTextTrackStatusFailed      = v1.VideoTextTrackStatus_VIDEO_TEXT_TRACK_STATUS_FAILED
 )
+
+// ---------- Protected playback: signing keys, tokens, viewer progress ----------
+
+type (
+	// PlaybackSigningKey is one of an app's playback signing keys (`psk_*`):
+	// the id that goes in a playback token's kid header, its status (active,
+	// expiring after a rotation, expired) and the last four characters of its
+	// secret (SecretHint). The secret itself is never part of this message; it
+	// is shown once, on [PlaybackSigningKeys.Create] and
+	// [PlaybackSigningKeys.Rotate]. See [PlaybackSigningKeys].
+	PlaybackSigningKey = v1.PlaybackSigningKey
+
+	// Playback signing key requests and responses. Create and Rotate return
+	// the whole response because it carries the one-time Secret; never log or
+	// print those results (their String() includes the secret).
+	PlaybackSigningKeyCreateParams = v1.CreatePlaybackSigningKeyRequest
+	PlaybackSigningKeyCreateResult = v1.CreatePlaybackSigningKeyResponse
+	PlaybackSigningKeyListParams   = v1.ListPlaybackSigningKeysRequest
+	PlaybackSigningKeyListResult   = v1.ListPlaybackSigningKeysResponse
+	PlaybackSigningKeyRotateParams = v1.RotatePlaybackSigningKeyRequest
+	PlaybackSigningKeyRotateResult = v1.RotatePlaybackSigningKeyResponse
+	PlaybackSigningKeyDeleteParams = v1.DeletePlaybackSigningKeyRequest
+	PlaybackSigningKeyDeleteResult = v1.DeletePlaybackSigningKeyResponse
+
+	// VideoCreatePlaybackTokenResult carries a token minted by the API, its
+	// expiry and the ready-to-embed PlayerUrl. The token is a credential:
+	// never log it. To sign a token on your own server with no network call,
+	// use [SignPlaybackToken].
+	VideoCreatePlaybackTokenParams = v1.CreatePlaybackTokenRequest
+	VideoCreatePlaybackTokenResult = v1.CreatePlaybackTokenResponse
+
+	// ViewerProgress is how much of one video one viewer has played: the
+	// resume position, PlayedSeconds, PercentPlayed, and whether it crossed
+	// CompleteThreshold (Completed). Recorded only for player pages opened
+	// with a playback token that carries a viewer id. ViewerProgressSummary
+	// and VideoProgressSummary are the roll-up of
+	// [Videos.SummarizeViewerProgress]; ProgressExport is a CSV export of
+	// progress records ([Videos.CreateProgressExport]).
+	ViewerProgress        = v1.ViewerProgress
+	ViewerProgressSummary = v1.ViewerProgressSummary
+	VideoProgressSummary  = v1.VideoProgressSummary
+	ProgressExport        = v1.ProgressExport
+
+	VideoGetViewerProgressParams       = v1.GetViewerProgressRequest
+	VideoGetViewerProgressResult       = v1.GetViewerProgressResponse
+	VideoListViewerProgressParams      = v1.ListViewerProgressRequest
+	VideoListViewerProgressResult      = v1.ListViewerProgressResponse
+	VideoDeleteViewerDataParams        = v1.DeleteViewerDataRequest
+	VideoDeleteViewerDataResult        = v1.DeleteViewerDataResponse
+	VideoSummarizeViewerProgressParams = v1.SummarizeViewerProgressRequest
+	VideoSummarizeViewerProgressResult = v1.SummarizeViewerProgressResponse
+	VideoCreateProgressExportParams    = v1.CreateProgressExportRequest
+	VideoCreateProgressExportResult    = v1.CreateProgressExportResponse
+	VideoGetProgressExportParams       = v1.GetProgressExportRequest
+	VideoGetProgressExportResult       = v1.GetProgressExportResponse
+
+	ProgressExportStatus = v1.ProgressExportStatus
+)
+
+// ProgressExportStatus values. Pending: the file is being built. Ready:
+// [Videos.GetProgressExport] returns a DownloadUrl. Failed: FailureCode and
+// FailureMessage say why. Expired: no download link is made any more, 7 days
+// after the file was built, or earlier when [Videos.DeleteViewerData] erased
+// a viewer it may hold or one of its videos was deleted.
+const (
+	ProgressExportStatusUnspecified = v1.ProgressExportStatus_PROGRESS_EXPORT_STATUS_UNSPECIFIED
+	ProgressExportStatusPending     = v1.ProgressExportStatus_PROGRESS_EXPORT_STATUS_PENDING
+	ProgressExportStatusReady       = v1.ProgressExportStatus_PROGRESS_EXPORT_STATUS_READY
+	ProgressExportStatusFailed      = v1.ProgressExportStatus_PROGRESS_EXPORT_STATUS_FAILED
+	ProgressExportStatusExpired     = v1.ProgressExportStatus_PROGRESS_EXPORT_STATUS_EXPIRED
+)
+
+// ---------- Video truncation, app limits ----------
+
+type (
+	// VideoTruncation is set on Video.Truncation when only the beginning of
+	// the source was processed because the source was longer than a limit
+	// (today: the free tier's output-duration limit). Absent when the whole
+	// source was processed.
+	VideoTruncation       = v1.VideoTruncation
+	VideoTruncationReason = v1.VideoTruncationReason
+
+	// AppEffectiveLimits are the job-shape limits in force for an app right
+	// now: the longest output, the allowed quality tiers, and whether these
+	// are the free tier's. Read them with [Apps.GetEffectiveLimits].
+	AppEffectiveLimits = v1.AppEffectiveLimits
+
+	// AppGetResult is the whole GetApp answer: the App and its
+	// EffectiveLimits. [Apps.Get] returns the App alone.
+	AppGetParams = v1.GetAppRequest
+	AppGetResult = v1.GetAppResponse
+)
+
+// VideoTruncationReason values. FreeTierLimit: the free tier's
+// output-duration limit, which applies while the organization has no usable
+// payment method. The video stays shortened; add a payment method and upload
+// the file again to get all of it.
+const (
+	VideoTruncationReasonUnspecified   = v1.VideoTruncationReason_VIDEO_TRUNCATION_REASON_UNSPECIFIED
+	VideoTruncationReasonFreeTierLimit = v1.VideoTruncationReason_VIDEO_TRUNCATION_REASON_FREE_TIER_LIMIT
+)
+
+// ---------- Imports from a source library (Vimeo: not available yet) ----------
+
+type (
+	// VimeoImportSource is a Vimeo library as an import source
+	// (ImportSource.Vimeo). Not available yet: every request with a vimeo
+	// source is refused with invalid_argument, code parameter_unsupported.
+	// AccessToken is a secret: write-only, never returned, never log it.
+	VimeoImportSource = v1.VimeoImportSource
+
+	// ImportSourceFile is which file of a source video an import fetched.
+	// ImportPreview (with ImportSourceAccount, ImportPreviewFolder,
+	// ImportPreviewVideo and ImportPreviewCounts) is what
+	// [Imports.Preview] says an import of a source library would bring in.
+	ImportSourceFile    = v1.ImportSourceFile
+	ImportPreview       = v1.ImportPreview
+	ImportSourceAccount = v1.ImportSourceAccount
+	ImportPreviewFolder = v1.ImportPreviewFolder
+	ImportPreviewVideo  = v1.ImportPreviewVideo
+	ImportPreviewCounts = v1.ImportPreviewCounts
+
+	ImportPreviewParams                 = v1.PreviewImportRequest
+	ImportPreviewResult                 = v1.PreviewImportResponse
+	ImportUpdateSourceCredentialsParams = v1.UpdateImportSourceCredentialsRequest
+	ImportUpdateSourceCredentialsResult = v1.UpdateImportSourceCredentialsResponse
+	ImportExportMappingParams           = v1.ExportImportMappingRequest
+	ImportExportMappingResult           = v1.ExportImportMappingResponse
+
+	ImportSourceSkipReason = v1.ImportSourceSkipReason
+	ImportMappingFormat    = v1.ImportMappingFormat
+)
+
+// ImportSourceType value for a Vimeo library. Not available yet: requests
+// with it are refused with invalid_argument, code parameter_unsupported.
+const ImportSourceTypeVimeo = v1.ImportSourceType_IMPORT_SOURCE_TYPE_VIMEO
+
+// ImportPauseReason values for a source-library import whose credential the
+// source rejected (SourceCredentialsInvalid) or that was deleted after 7 days
+// (SourceCredentialsExpired). [Imports.UpdateSourceCredentials] resumes it.
+const (
+	ImportPauseReasonSourceCredentialsInvalid = v1.ImportPauseReason_IMPORT_PAUSE_REASON_SOURCE_CREDENTIALS_INVALID
+	ImportPauseReasonSourceCredentialsExpired = v1.ImportPauseReason_IMPORT_PAUSE_REASON_SOURCE_CREDENTIALS_EXPIRED
+)
+
+// ImportSourceSkipReason values: why a video of a source library cannot be
+// imported (ImportPreviewVideo.Reason).
+const (
+	ImportSourceSkipReasonUnspecified       = v1.ImportSourceSkipReason_IMPORT_SOURCE_SKIP_REASON_UNSPECIFIED
+	ImportSourceSkipReasonNoDownloadAccess  = v1.ImportSourceSkipReason_IMPORT_SOURCE_SKIP_REASON_NO_DOWNLOAD_ACCESS
+	ImportSourceSkipReasonNotOwner          = v1.ImportSourceSkipReason_IMPORT_SOURCE_SKIP_REASON_NOT_OWNER
+	ImportSourceSkipReasonSourceUnavailable = v1.ImportSourceSkipReason_IMPORT_SOURCE_SKIP_REASON_SOURCE_UNAVAILABLE
+)
+
+// ImportMappingFormat values for [Imports.ExportMapping]. Unspecified means
+// CSV.
+const (
+	ImportMappingFormatUnspecified = v1.ImportMappingFormat_IMPORT_MAPPING_FORMAT_UNSPECIFIED
+	ImportMappingFormatCSV         = v1.ImportMappingFormat_IMPORT_MAPPING_FORMAT_CSV
+	ImportMappingFormatJSON        = v1.ImportMappingFormat_IMPORT_MAPPING_FORMAT_JSON
+)
+
+// ---------- Billing setup, sign-up attribution ----------
+
+type (
+	// BillingCheckoutSession is a hosted checkout page that saves a payment
+	// method and completes the organization's billing setup in one step.
+	// [Billing.CreatePaymentSetupSession] returns it instead of a
+	// BillingPortalSession while that setup has not been completed.
+	BillingCheckoutSession = v1.BillingCheckoutSession
+
+	// BillingPortalSessionResult is the whole CreateBillingPortalSession
+	// answer: exactly one of Session and Checkout is set.
+	BillingPortalSessionResult = v1.CreateBillingPortalSessionResponse
+
+	// SignupAttribution is marketing attribution for a new organization
+	// (OrgCreateParams.SignupAttribution). Optional; visible to Transcodely
+	// staff only.
+	SignupAttribution = v1.SignupAttribution
+)

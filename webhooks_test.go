@@ -35,11 +35,12 @@ func TestWebhookEventCatalog(t *testing.T) {
 		"video.source_scheduled_for_deletion",
 		"video.insights.ready", "video.insights.failed",
 		"video.highlights.ready", "video.highlights.failed",
+		"video.viewer.completed",
 		"app.created", "app.updated", "app.spend_limit_warning", "app.spend_limit_exceeded",
 		"import.completed", "import.paused",
 	}
-	if len(WebhookEventTypes) != 26 {
-		t.Fatalf("WebhookEventTypes has %d entries, want 26", len(WebhookEventTypes))
+	if len(WebhookEventTypes) != 27 {
+		t.Fatalf("WebhookEventTypes has %d entries, want 27", len(WebhookEventTypes))
 	}
 	for i := range want {
 		if WebhookEventTypes[i] != want[i] {
@@ -48,6 +49,9 @@ func TestWebhookEventCatalog(t *testing.T) {
 	}
 	if EventTypeImportCompleted != "import.completed" {
 		t.Errorf("EventTypeImportCompleted = %q", EventTypeImportCompleted)
+	}
+	if EventTypeVideoViewerCompleted != "video.viewer.completed" {
+		t.Errorf("EventTypeVideoViewerCompleted = %q", EventTypeVideoViewerCompleted)
 	}
 	if EventTypeImportPaused != "import.paused" {
 		t.Errorf("EventTypeImportPaused = %q", EventTypeImportPaused)
@@ -130,6 +134,9 @@ func TestResourceForEventType(t *testing.T) {
 		// video.highlights.* carry the Video snapshot, with Highlights.
 		{"video.highlights.ready", "*Video"},
 		{"video.highlights.failed", "*Video"},
+		// video.viewer.completed shares the "video." prefix but carries the
+		// ViewerProgress record, not a Video snapshot.
+		{"video.viewer.completed", "*ViewerProgress"},
 		{"app.updated", "*App"},
 		// Spend-limit events share the "app." prefix but are notification
 		// payloads, not App snapshots — they must NOT decode to *App.
@@ -168,6 +175,8 @@ func typeName(v any) string {
 		return "*TranscriptInsights"
 	case *v1.Import:
 		return "*Import"
+	case *v1.ViewerProgress:
+		return "*ViewerProgress"
 	}
 	return "unknown"
 }

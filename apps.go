@@ -40,6 +40,22 @@ func (a *Apps) Get(ctx context.Context, id string) (*App, error) {
 	return resp.Msg.GetApp(), nil
 }
 
+// GetEffectiveLimits returns what a new job or video on an app (`app_*`) may
+// ask for right now: the limits of the app's plan, or the free tier's while
+// its organization has no usable payment method or an unpaid invoice. When
+// FreeTier is true, a hosted video longer than MaxOutputDurationSeconds is
+// processed up to that length and carries Video.Truncation, while a
+// [Jobs.Create] job that long is refused with output_duration_limit_exceeded.
+// Resolved on every call, so it changes as soon as the account does. Nil
+// (and no error) when the API could not read the limits.
+func (a *Apps) GetEffectiveLimits(ctx context.Context, id string) (*AppEffectiveLimits, error) {
+	resp, err := a.client.Get(ctx, connect.NewRequest(&v1.GetAppRequest{Id: id}))
+	if err != nil {
+		return nil, fromConnectError(err)
+	}
+	return resp.Msg.GetEffectiveLimits(), nil
+}
+
 // Update mutates app metadata.
 func (a *Apps) Update(ctx context.Context, params *AppUpdateParams) (*App, error) {
 	if params == nil {

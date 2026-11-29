@@ -60,7 +60,7 @@ func main() {
 The SDK mirrors Stripe's Go conventions:
 
 - **Functional options** on `transcodely.New` — `WithBaseURL`, `WithHTTPClient`, `WithMaxRetries`, `WithUserAgent`, `WithAPIVersion`, `WithAutoIdempotency`.
-- **Resource namespaces** off the root client: `client.Jobs`, `client.Videos`, `client.Presets`, `client.Origins`, `client.Apps`, `client.APIKeys`, `client.Organizations`, `client.Memberships`, `client.Users`, `client.Health`.
+- **Resource namespaces** off the root client: `client.Jobs`, `client.Videos`, `client.Presets`, `client.Origins`, `client.IngestRules`, `client.Imports`, `client.PlaybackSigningKeys`, `client.Apps`, `client.APIKeys`, `client.Organizations`, `client.Memberships`, `client.Users`, `client.Health`, `client.WebhookEndpoints`, `client.Events`, `client.Billing`.
 - **Typed errors** via `errors.As`. Concrete types implement the
   [`Error`](https://pkg.go.dev/github.com/transcodely/transcodely-go#Error) interface
   and expose `ErrorCode()` and `RequestID()`. Switch on `*NotFoundError`,
@@ -587,6 +587,247 @@ for _, e := range pricing.Entries {
 Prices are fixed when a job is created, so a price change applies to jobs
 created after it.
 
+## Protected playback
+
+A playback token lets one viewer watch one video in the hosted player,
+including a private video. It is a compact JWT signed with HS256, prefixed
+`ptk_`. Put it on the player URL:
+`https://play.transcodely.com/v/{video_id}?token=ptk_…`.
+
+### Playback signing keys
+
+A key signs tokens. Its secret (`pss_…`) is shown **once**, in the result of
+`Create` or `Rotate`. Store it securely right away; it cannot be retrieved
+again. Never log those results: printing them prints the secret. An app has at
+most 5 keys that have not expired.
+
+```go
+created, err := client.PlaybackSigningKeys.Create(ctx, &transcodely.PlaybackSigningKeyCreateParams{
+    Name: proto.String("WordPress site"),
+})
+if err != nil {
+    log.Fatal(err)
+}
+keyID, secret := created.GetKey().GetId(), created.GetSecret() // store both now
+
+// Rotate: a NEW key id and secret; the old key keeps verifying for
+// ExpirePreviousIn seconds (default 86400). 0 revokes every token it signed.
+rotated, err := client.PlaybackSigningKeys.Rotate(ctx, &transcodely.PlaybackSigningKeyRotateParams{
+    Id:               keyID,
+    ExpirePreviousIn: proto.Int32(3600),
+})
+if err != nil {
+    log.Fatal(err)
+}
+keyID, secret = rotated.GetKey().GetId(), rotated.GetSecret()
+
+keys := client.PlaybackSigningKeys.List(ctx, nil) // newest first, secrets never returned
+for keys.Next() {
+    k := keys.Current()
+    log.Printf("%s %s …%s", k.GetId(), k.GetStatus(), k.GetSecretHint())
+}
+if err := keys.Err(); err != nil {
+    log.Fatal(err)
+}
+
+// Delete expires a key now; every token it signed stops opening the player.
+if _, err := client.PlaybackSigningKeys.Delete(ctx, keyID); err != nil {
+    log.Fatal(err)
+}
+```
+
+`Create` carries an automatic `Idempotency-Key`, so a retry after a lost
+response never mints a second key (the API answers it with a
+`*ConflictError`). A key can be rotated once, so a retried `Rotate` never
+rotates twice: it gets `playback_signing_key_already_rotated`. In both cases
+the first attempt's secret was lost with its response: delete that key, or
+rotate the key whose `RotatedFrom` is the old id.
+
+### Sign a token on your server
+
+`SignPlaybackToken` makes no network call. Use the key's whole secret,
+`pss_` prefix included.
+
+```go
+token, err := transcodely.SignPlaybackToken(transcodely.PlaybackTokenParams{
+    KeyID:         keyID,
+    Secret:        secret,
+    VideoID:       "vid_a1b2c3d4e5f6g7",
+    ViewerID:      "user_8841",       // optional: your own opaque id, enables viewer progress
+    ExpiresIn:     4 * 60 * 60,       // seconds, 60 to 86400; 0 means 14400
+    OverlayText:   "ana@example.com", // optional: drawn over the video
+    MaxResolution: "1080p",           // optional: 480p, 720p, 1080p, 1440p or 2160p
+})
+if err != nil {
+    log.Fatal(err) // names the field; never contains the secret
+}
+src := "https://play.transcodely.com/v/vid_a1b2c3d4e5f6g7?token=" + url.QueryEscape(token)
+```
+
+Values are checked as the API checks them, and an out-of-range value is an
+error, not clamped. The viewer id is 1 to 128 characters (Unicode code
+points), at most 512 bytes once JSON-encoded, with no control characters. The
+claims are signed, not encrypted: anyone who sees the URL can read the viewer
+id and the overlay, so keep the viewer id opaque. The token is a credential:
+do not log it.
+
+### Mint a token with the API
+
+```go
+minted, err := client.Videos.CreatePlaybackToken(ctx, &transcodely.VideoCreatePlaybackTokenParams{
+    VideoId:     "vid_a1b2c3d4e5f6g7",
+    ViewerId:    proto.String("user_8841"),
+    ExpiresIn:   proto.Int32(14400),
+    OverlayText: proto.String("ana@example.com"),
+})
+if err != nil {
+    log.Fatal(err)
+}
+iframeSrc := minted.GetPlayerUrl() // the player page with the token, ready to embed
+```
+
+The API signs with the app's newest active key, and creates one if the app has
+none. Tokens are not stored and cannot be revoked one by one: rotate the key
+with `ExpirePreviousIn: proto.Int32(0)`.
+
+### Allowed embed domains
+
+By default the player can be embedded on any site. List the sites allowed to
+frame it (up to 20; `*.example.com` does not include `example.com`, so list
+both):
+
+```go
+app, err := client.Apps.UpdateHostingConfig(ctx, &transcodely.AppUpdateHostingConfigParams{
+    Id: "app_k1l2m3n4o5",
+    HostingConfig: &transcodely.HostingConfig{
+        AllowedEmbedDomains: []string{"example.com", "*.example.com"},
+    },
+})
+
+// An empty list leaves the setting unchanged. To allow every site again:
+app, err = client.Apps.UpdateHostingConfig(ctx, &transcodely.AppUpdateHostingConfigParams{
+    Id:                       "app_k1l2m3n4o5",
+    ClearAllowedEmbedDomains: true,
+})
+```
+
+## Viewer progress
+
+Progress is recorded for player pages opened with a token that carries a
+viewer id. Each record says how much of the video was played
+(`PlayedSeconds`, `PercentPlayed`), where to resume (`PositionSeconds`) and
+whether the viewer completed it (`Completed`, at `CompleteThreshold`, default
+0.9). Progress counts what was played; it does not measure attention.
+
+```go
+p, err := client.Videos.GetViewerProgress(ctx, &transcodely.VideoGetViewerProgressParams{
+    VideoId:  "vid_a1b2c3d4e5f6g7",
+    ViewerId: "user_8841",
+})
+var notFound *transcodely.NotFoundError
+switch {
+case errors.As(err, &notFound): // viewer_progress_not_found: not started
+case err != nil:
+    log.Fatal(err)
+default:
+    log.Printf("played %.0f%%, completed %v", 100*p.GetPercentPlayed(), p.GetCompleted())
+}
+
+// One viewer's records (or set VideoId, or Tag, instead), newest first.
+records := client.Videos.ListViewerProgress(ctx, &transcodely.VideoListViewerProgressParams{
+    ViewerId: "user_8841",
+})
+for records.Next() {
+    r := records.Current()
+    log.Printf("%s: %.0f s played", r.GetVideoId(), r.GetPlayedSeconds())
+}
+if err := records.Err(); err != nil {
+    log.Fatal(err)
+}
+
+// A course roll-up: the videos carrying a tag.
+summary, err := client.Videos.SummarizeViewerProgress(ctx, &transcodely.VideoSummarizeViewerProgressParams{
+    Tag: proto.String("course:intro"),
+})
+if err != nil {
+    log.Fatal(err)
+}
+log.Printf("%d viewers completed every video", summary.GetViewersCompletedAll())
+
+// A CSV export, built in the background. At most 5 per app per hour.
+export, err := client.Videos.CreateProgressExport(ctx, &transcodely.VideoCreateProgressExportParams{
+    Tag: proto.String("course:intro"),
+})
+if err != nil {
+    log.Fatal(err)
+}
+for export.GetStatus() == transcodely.ProgressExportStatusPending {
+    time.Sleep(5 * time.Second)
+    if export, err = client.Videos.GetProgressExport(ctx, export.GetId()); err != nil {
+        log.Fatal(err)
+    }
+}
+downloadURL := export.GetDownloadUrl() // valid for one hour; treat it like a password
+
+// Erasure request: every record of the viewer in the app.
+deleted, err := client.Videos.DeleteViewerData(ctx, &transcodely.VideoDeleteViewerDataParams{
+    ViewerId: "user_8841",
+})
+if err != nil {
+    log.Fatal(err)
+}
+log.Printf("deleted %d records", deleted.GetDeletedCount())
+```
+
+The `video.viewer.completed` webhook fires once per record when it first
+becomes completed. Its payload is the progress record:
+
+```go
+if event.Type == transcodely.EventTypeVideoViewerCompleted {
+    if p, ok := event.ViewerProgress(); ok {
+        log.Printf("%s completed %s", p.GetViewerId(), p.GetVideoId())
+    }
+}
+```
+
+## Free-tier limits and truncated videos
+
+While an organization has no usable payment method, its apps get the free
+tier's limits. `Apps.GetEffectiveLimits` says what a new job or video may ask
+for right now. A hosted video longer than the free tier's output limit is
+processed up to that length and carries `Video.Truncation`:
+
+```go
+limits, err := client.Apps.GetEffectiveLimits(ctx, "app_k1l2m3n4o5")
+if err != nil {
+    log.Fatal(err)
+}
+if limits.GetFreeTier() {
+    log.Printf("free tier: outputs up to %d s", limits.GetMaxOutputDurationSeconds())
+}
+
+video, err := client.Videos.Get(ctx, "vid_a1b2c3d4e5f6g7")
+if err != nil {
+    log.Fatal(err)
+}
+if t := video.GetTruncation(); t != nil {
+    log.Printf("only the first %.0f s of %.0f s were processed (%s)",
+        t.GetEncodedDurationSeconds(), t.GetSourceDurationSeconds(), t.GetReason())
+}
+```
+
+A truncated video stays shortened. To get all of it, add a payment method and
+upload the file again.
+
+## Vimeo import: not available yet
+
+The protos and `Imports.Preview`, `Imports.UpdateSourceCredentials` and
+`Imports.ExportMapping` describe importing a Vimeo library, but Vimeo import
+is **not available yet**. Every request with a `vimeo` source is refused with
+`*InvalidRequestError`, code `parameter_unsupported` ("Vimeo import is not
+available yet."), before anything is stored or Vimeo is called. A Vimeo access
+token is a secret: never log the params that carry it.
+
 ## Configuration
 
 | Option | Default | Notes |
@@ -612,6 +853,7 @@ See [`examples/`](examples/) for ready-to-run programs:
 - `03_pagination` — iterate every job
 - `04_error_handling` — typed error matching
 - `08_transcript_insights` — download a hosted video's transcript and print its insights
+- `09_protected_playback` — sign or mint a playback token for one viewer and read their progress
 
 ## Generated code
 

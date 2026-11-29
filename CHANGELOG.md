@@ -4,6 +4,13 @@ All notable changes to the Transcodely Go SDK will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Breaking changes are allowed on minor bumps until v1.0.0.
 
+## [0.3.26](https://github.com/transcodely/transcodely-go/compare/v0.3.25...v0.3.26) (2026-11-29)
+
+
+### Features
+
+* playback signing keys, viewer progress and api 5.52 additions ([#90](https://github.com/transcodely/transcodely-go/issues/90)) ([dcadf49](https://github.com/transcodely/transcodely-go/commit/dcadf49396725c9fb30fb5b9077e7370d19de618))
+
 ## [0.3.25](https://github.com/transcodely/transcodely-go/compare/v0.3.24...v0.3.25) (2026-11-28)
 
 

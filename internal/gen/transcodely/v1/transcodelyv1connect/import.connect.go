@@ -81,6 +81,14 @@ const (
 	ImportServiceCancelProcedure = "/transcodely.v1.ImportService/Cancel"
 	// ImportServiceListItemsProcedure is the fully-qualified name of the ImportService's ListItems RPC.
 	ImportServiceListItemsProcedure = "/transcodely.v1.ImportService/ListItems"
+	// ImportServicePreviewProcedure is the fully-qualified name of the ImportService's Preview RPC.
+	ImportServicePreviewProcedure = "/transcodely.v1.ImportService/Preview"
+	// ImportServiceUpdateSourceCredentialsProcedure is the fully-qualified name of the ImportService's
+	// UpdateSourceCredentials RPC.
+	ImportServiceUpdateSourceCredentialsProcedure = "/transcodely.v1.ImportService/UpdateSourceCredentials"
+	// ImportServiceExportMappingProcedure is the fully-qualified name of the ImportService's
+	// ExportMapping RPC.
+	ImportServiceExportMappingProcedure = "/transcodely.v1.ImportService/ExportMapping"
 )
 
 // ImportServiceClient is a client for the transcodely.v1.ImportService service.
@@ -92,9 +100,16 @@ type ImportServiceClient interface {
 	// points at a private or internal address, fails the whole request with
 	// `invalid_argument`, error code `invalid_input_url`, naming the item. URLs
 	// are not fetched at this point; an unreachable URL fails its item later.
+	//
+	// For a source library (`vimeo`), pass no items: the library is read now,
+	// and every importable video in the selected folders becomes an item with
+	// its title, description, tags (plus `folder:<name>`), duration and
+	// visibility, and external_id `vimeo:<id>`. Videos that cannot be imported
+	// are listed in the mapping file. Download links are fetched from the
+	// source just before each item is dispatched, never stored.
 	Create(context.Context, *connect.Request[v1.CreateImportRequest]) (*connect.Response[v1.CreateImportResponse], error)
-	// Append items (1 to 1,000 per call) to a `draft` import, up to 10,000 items
-	// per import. Refused with `failed_precondition`, error code
+	// Append items (1 to 1,000 per call) to a `draft` `urls` import, up to
+	// 10,000 items per import. A source-library import takes no added items. Refused with `failed_precondition`, error code
 	// `import_invalid_state`, once the import has been started or canceled.
 	// Returns the import with its recomputed quote.
 	AddItems(context.Context, *connect.Request[v1.AddImportItemsRequest]) (*connect.Response[v1.AddImportItemsResponse], error)
@@ -130,6 +145,28 @@ type ImportServiceClient interface {
 	// status. Each item carries the video it created (video_id), and failed
 	// items carry the standard error code and message.
 	ListItems(context.Context, *connect.Request[v1.ListImportItemsRequest]) (*connect.Response[v1.ListImportItemsResponse], error)
+	// Read a source library and say what an import of it would bring in and
+	// cost, without creating anything. For a `vimeo` source: the account's
+	// folders and videos, which videos can be imported and, for the rest, why
+	// not, and the quote for the importable videos in the selected folders.
+	// Refused with `invalid_argument`, error code
+	// `import_source_credentials_invalid`, when the source rejects the
+	// credential, and with `unavailable` (`import_source_rate_limited` or
+	// `import_source_unavailable`) when it cannot be read right now; retry
+	// later. Not available for a `urls` source.
+	Preview(context.Context, *connect.Request[v1.PreviewImportRequest]) (*connect.Response[v1.PreviewImportResponse], error)
+	// Replace an import's source credential (for example a new Vimeo access
+	// token), on a `draft`, `running` or `paused` import. The credential is
+	// checked against the source first. An import paused with pause_reason
+	// `source_credentials_invalid` or `source_credentials_expired` resumes.
+	// The new credential is kept for 7 days.
+	UpdateSourceCredentials(context.Context, *connect.Request[v1.UpdateImportSourceCredentialsRequest]) (*connect.Response[v1.UpdateImportSourceCredentialsResponse], error)
+	// Download the mapping of an import's source videos to the videos created
+	// from them, as CSV or JSON: source id and URL, Transcodely video id,
+	// player URL and embed code, status, which source file was used, and the
+	// source's embed privacy. Source videos that could not be imported are
+	// listed too, with the reason. Use it to swap embeds on your site.
+	ExportMapping(context.Context, *connect.Request[v1.ExportImportMappingRequest]) (*connect.Response[v1.ExportImportMappingResponse], error)
 }
 
 // NewImportServiceClient constructs a client for the transcodely.v1.ImportService service. By
@@ -203,21 +240,42 @@ func NewImportServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(importServiceMethods.ByName("ListItems")),
 			connect.WithClientOptions(opts...),
 		),
+		preview: connect.NewClient[v1.PreviewImportRequest, v1.PreviewImportResponse](
+			httpClient,
+			baseURL+ImportServicePreviewProcedure,
+			connect.WithSchema(importServiceMethods.ByName("Preview")),
+			connect.WithClientOptions(opts...),
+		),
+		updateSourceCredentials: connect.NewClient[v1.UpdateImportSourceCredentialsRequest, v1.UpdateImportSourceCredentialsResponse](
+			httpClient,
+			baseURL+ImportServiceUpdateSourceCredentialsProcedure,
+			connect.WithSchema(importServiceMethods.ByName("UpdateSourceCredentials")),
+			connect.WithClientOptions(opts...),
+		),
+		exportMapping: connect.NewClient[v1.ExportImportMappingRequest, v1.ExportImportMappingResponse](
+			httpClient,
+			baseURL+ImportServiceExportMappingProcedure,
+			connect.WithSchema(importServiceMethods.ByName("ExportMapping")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // importServiceClient implements ImportServiceClient.
 type importServiceClient struct {
-	create    *connect.Client[v1.CreateImportRequest, v1.CreateImportResponse]
-	addItems  *connect.Client[v1.AddImportItemsRequest, v1.AddImportItemsResponse]
-	get       *connect.Client[v1.GetImportRequest, v1.GetImportResponse]
-	list      *connect.Client[v1.ListImportsRequest, v1.ListImportsResponse]
-	start     *connect.Client[v1.StartImportRequest, v1.StartImportResponse]
-	update    *connect.Client[v1.UpdateImportRequest, v1.UpdateImportResponse]
-	pause     *connect.Client[v1.PauseImportRequest, v1.PauseImportResponse]
-	resume    *connect.Client[v1.ResumeImportRequest, v1.ResumeImportResponse]
-	cancel    *connect.Client[v1.CancelImportRequest, v1.CancelImportResponse]
-	listItems *connect.Client[v1.ListImportItemsRequest, v1.ListImportItemsResponse]
+	create                  *connect.Client[v1.CreateImportRequest, v1.CreateImportResponse]
+	addItems                *connect.Client[v1.AddImportItemsRequest, v1.AddImportItemsResponse]
+	get                     *connect.Client[v1.GetImportRequest, v1.GetImportResponse]
+	list                    *connect.Client[v1.ListImportsRequest, v1.ListImportsResponse]
+	start                   *connect.Client[v1.StartImportRequest, v1.StartImportResponse]
+	update                  *connect.Client[v1.UpdateImportRequest, v1.UpdateImportResponse]
+	pause                   *connect.Client[v1.PauseImportRequest, v1.PauseImportResponse]
+	resume                  *connect.Client[v1.ResumeImportRequest, v1.ResumeImportResponse]
+	cancel                  *connect.Client[v1.CancelImportRequest, v1.CancelImportResponse]
+	listItems               *connect.Client[v1.ListImportItemsRequest, v1.ListImportItemsResponse]
+	preview                 *connect.Client[v1.PreviewImportRequest, v1.PreviewImportResponse]
+	updateSourceCredentials *connect.Client[v1.UpdateImportSourceCredentialsRequest, v1.UpdateImportSourceCredentialsResponse]
+	exportMapping           *connect.Client[v1.ExportImportMappingRequest, v1.ExportImportMappingResponse]
 }
 
 // Create calls transcodely.v1.ImportService.Create.
@@ -270,6 +328,21 @@ func (c *importServiceClient) ListItems(ctx context.Context, req *connect.Reques
 	return c.listItems.CallUnary(ctx, req)
 }
 
+// Preview calls transcodely.v1.ImportService.Preview.
+func (c *importServiceClient) Preview(ctx context.Context, req *connect.Request[v1.PreviewImportRequest]) (*connect.Response[v1.PreviewImportResponse], error) {
+	return c.preview.CallUnary(ctx, req)
+}
+
+// UpdateSourceCredentials calls transcodely.v1.ImportService.UpdateSourceCredentials.
+func (c *importServiceClient) UpdateSourceCredentials(ctx context.Context, req *connect.Request[v1.UpdateImportSourceCredentialsRequest]) (*connect.Response[v1.UpdateImportSourceCredentialsResponse], error) {
+	return c.updateSourceCredentials.CallUnary(ctx, req)
+}
+
+// ExportMapping calls transcodely.v1.ImportService.ExportMapping.
+func (c *importServiceClient) ExportMapping(ctx context.Context, req *connect.Request[v1.ExportImportMappingRequest]) (*connect.Response[v1.ExportImportMappingResponse], error) {
+	return c.exportMapping.CallUnary(ctx, req)
+}
+
 // ImportServiceHandler is an implementation of the transcodely.v1.ImportService service.
 type ImportServiceHandler interface {
 	// Create an import in `draft` with its first batch of items (1 to 1,000).
@@ -279,9 +352,16 @@ type ImportServiceHandler interface {
 	// points at a private or internal address, fails the whole request with
 	// `invalid_argument`, error code `invalid_input_url`, naming the item. URLs
 	// are not fetched at this point; an unreachable URL fails its item later.
+	//
+	// For a source library (`vimeo`), pass no items: the library is read now,
+	// and every importable video in the selected folders becomes an item with
+	// its title, description, tags (plus `folder:<name>`), duration and
+	// visibility, and external_id `vimeo:<id>`. Videos that cannot be imported
+	// are listed in the mapping file. Download links are fetched from the
+	// source just before each item is dispatched, never stored.
 	Create(context.Context, *connect.Request[v1.CreateImportRequest]) (*connect.Response[v1.CreateImportResponse], error)
-	// Append items (1 to 1,000 per call) to a `draft` import, up to 10,000 items
-	// per import. Refused with `failed_precondition`, error code
+	// Append items (1 to 1,000 per call) to a `draft` `urls` import, up to
+	// 10,000 items per import. A source-library import takes no added items. Refused with `failed_precondition`, error code
 	// `import_invalid_state`, once the import has been started or canceled.
 	// Returns the import with its recomputed quote.
 	AddItems(context.Context, *connect.Request[v1.AddImportItemsRequest]) (*connect.Response[v1.AddImportItemsResponse], error)
@@ -317,6 +397,28 @@ type ImportServiceHandler interface {
 	// status. Each item carries the video it created (video_id), and failed
 	// items carry the standard error code and message.
 	ListItems(context.Context, *connect.Request[v1.ListImportItemsRequest]) (*connect.Response[v1.ListImportItemsResponse], error)
+	// Read a source library and say what an import of it would bring in and
+	// cost, without creating anything. For a `vimeo` source: the account's
+	// folders and videos, which videos can be imported and, for the rest, why
+	// not, and the quote for the importable videos in the selected folders.
+	// Refused with `invalid_argument`, error code
+	// `import_source_credentials_invalid`, when the source rejects the
+	// credential, and with `unavailable` (`import_source_rate_limited` or
+	// `import_source_unavailable`) when it cannot be read right now; retry
+	// later. Not available for a `urls` source.
+	Preview(context.Context, *connect.Request[v1.PreviewImportRequest]) (*connect.Response[v1.PreviewImportResponse], error)
+	// Replace an import's source credential (for example a new Vimeo access
+	// token), on a `draft`, `running` or `paused` import. The credential is
+	// checked against the source first. An import paused with pause_reason
+	// `source_credentials_invalid` or `source_credentials_expired` resumes.
+	// The new credential is kept for 7 days.
+	UpdateSourceCredentials(context.Context, *connect.Request[v1.UpdateImportSourceCredentialsRequest]) (*connect.Response[v1.UpdateImportSourceCredentialsResponse], error)
+	// Download the mapping of an import's source videos to the videos created
+	// from them, as CSV or JSON: source id and URL, Transcodely video id,
+	// player URL and embed code, status, which source file was used, and the
+	// source's embed privacy. Source videos that could not be imported are
+	// listed too, with the reason. Use it to swap embeds on your site.
+	ExportMapping(context.Context, *connect.Request[v1.ExportImportMappingRequest]) (*connect.Response[v1.ExportImportMappingResponse], error)
 }
 
 // NewImportServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -386,6 +488,24 @@ func NewImportServiceHandler(svc ImportServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(importServiceMethods.ByName("ListItems")),
 		connect.WithHandlerOptions(opts...),
 	)
+	importServicePreviewHandler := connect.NewUnaryHandler(
+		ImportServicePreviewProcedure,
+		svc.Preview,
+		connect.WithSchema(importServiceMethods.ByName("Preview")),
+		connect.WithHandlerOptions(opts...),
+	)
+	importServiceUpdateSourceCredentialsHandler := connect.NewUnaryHandler(
+		ImportServiceUpdateSourceCredentialsProcedure,
+		svc.UpdateSourceCredentials,
+		connect.WithSchema(importServiceMethods.ByName("UpdateSourceCredentials")),
+		connect.WithHandlerOptions(opts...),
+	)
+	importServiceExportMappingHandler := connect.NewUnaryHandler(
+		ImportServiceExportMappingProcedure,
+		svc.ExportMapping,
+		connect.WithSchema(importServiceMethods.ByName("ExportMapping")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/transcodely.v1.ImportService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ImportServiceCreateProcedure:
@@ -408,6 +528,12 @@ func NewImportServiceHandler(svc ImportServiceHandler, opts ...connect.HandlerOp
 			importServiceCancelHandler.ServeHTTP(w, r)
 		case ImportServiceListItemsProcedure:
 			importServiceListItemsHandler.ServeHTTP(w, r)
+		case ImportServicePreviewProcedure:
+			importServicePreviewHandler.ServeHTTP(w, r)
+		case ImportServiceUpdateSourceCredentialsProcedure:
+			importServiceUpdateSourceCredentialsHandler.ServeHTTP(w, r)
+		case ImportServiceExportMappingProcedure:
+			importServiceExportMappingHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -455,4 +581,16 @@ func (UnimplementedImportServiceHandler) Cancel(context.Context, *connect.Reques
 
 func (UnimplementedImportServiceHandler) ListItems(context.Context, *connect.Request[v1.ListImportItemsRequest]) (*connect.Response[v1.ListImportItemsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("transcodely.v1.ImportService.ListItems is not implemented"))
+}
+
+func (UnimplementedImportServiceHandler) Preview(context.Context, *connect.Request[v1.PreviewImportRequest]) (*connect.Response[v1.PreviewImportResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("transcodely.v1.ImportService.Preview is not implemented"))
+}
+
+func (UnimplementedImportServiceHandler) UpdateSourceCredentials(context.Context, *connect.Request[v1.UpdateImportSourceCredentialsRequest]) (*connect.Response[v1.UpdateImportSourceCredentialsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("transcodely.v1.ImportService.UpdateSourceCredentials is not implemented"))
+}
+
+func (UnimplementedImportServiceHandler) ExportMapping(context.Context, *connect.Request[v1.ExportImportMappingRequest]) (*connect.Response[v1.ExportImportMappingResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("transcodely.v1.ImportService.ExportMapping is not implemented"))
 }

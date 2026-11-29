@@ -184,6 +184,13 @@ func TestConstructEvent_TypedAccessorsPerGroup(t *testing.T) {
 		{"video.ready", `{"id":"vid_1","object":"video"}`, func(e *WebhookEvent) bool { v, ok := e.Video(); return ok && v.GetId() == "vid_1" }},
 		{"video.failed", `{"id":"vid_1","object":"video"}`, func(e *WebhookEvent) bool { v, ok := e.Video(); return ok && v.GetId() == "vid_1" }},
 		{"app.updated", `{"id":"app_1","object":"app"}`, func(e *WebhookEvent) bool { a, ok := e.App(); return ok && a.GetId() == "app_1" }},
+		{"video.viewer.completed", `{"id":"vpg_a1b2c3d4e5f6g7","object":"viewer_progress","app_id":"app_k1l2m3n4o5","video_id":"vid_a1b2c3d4e5f6g7","viewer_id":"user_8841","position_seconds":598,"played_seconds":553,"duration_seconds":613,"percent_played":0.902,"complete_threshold":0.9,"completed":true,"completed_at":"2026-12-01T10:12:44Z"}`, func(e *WebhookEvent) bool {
+			p, ok := e.ViewerProgress()
+			_, isVideo := e.Video()
+			return ok && !isVideo && p.GetId() == "vpg_a1b2c3d4e5f6g7" && p.GetVideoId() == "vid_a1b2c3d4e5f6g7" &&
+				p.GetViewerId() == "user_8841" && p.GetPlayedSeconds() == 553 && p.GetPercentPlayed() == 0.902 &&
+				p.GetCompleteThreshold() == 0.9 && p.GetCompleted() && p.GetCompletedAt().AsTime().Unix() == 1796119964
+		}},
 		{"import.completed", `{"object":"import","id":"imp_a1b2c3d4e5f6","status":"completed","counts":{"succeeded":28,"failed":1,"skipped":1}}`, func(e *WebhookEvent) bool {
 			i, ok := e.Import()
 			return ok && i.GetId() == "imp_a1b2c3d4e5f6" && i.GetStatus() == ImportStatusCompleted && i.GetCounts().GetSucceeded() == 28

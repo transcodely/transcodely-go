@@ -107,6 +107,27 @@ const (
 	// VideoServiceDeleteTextTrackProcedure is the fully-qualified name of the VideoService's
 	// DeleteTextTrack RPC.
 	VideoServiceDeleteTextTrackProcedure = "/transcodely.v1.VideoService/DeleteTextTrack"
+	// VideoServiceCreatePlaybackTokenProcedure is the fully-qualified name of the VideoService's
+	// CreatePlaybackToken RPC.
+	VideoServiceCreatePlaybackTokenProcedure = "/transcodely.v1.VideoService/CreatePlaybackToken"
+	// VideoServiceGetViewerProgressProcedure is the fully-qualified name of the VideoService's
+	// GetViewerProgress RPC.
+	VideoServiceGetViewerProgressProcedure = "/transcodely.v1.VideoService/GetViewerProgress"
+	// VideoServiceListViewerProgressProcedure is the fully-qualified name of the VideoService's
+	// ListViewerProgress RPC.
+	VideoServiceListViewerProgressProcedure = "/transcodely.v1.VideoService/ListViewerProgress"
+	// VideoServiceDeleteViewerDataProcedure is the fully-qualified name of the VideoService's
+	// DeleteViewerData RPC.
+	VideoServiceDeleteViewerDataProcedure = "/transcodely.v1.VideoService/DeleteViewerData"
+	// VideoServiceSummarizeViewerProgressProcedure is the fully-qualified name of the VideoService's
+	// SummarizeViewerProgress RPC.
+	VideoServiceSummarizeViewerProgressProcedure = "/transcodely.v1.VideoService/SummarizeViewerProgress"
+	// VideoServiceCreateProgressExportProcedure is the fully-qualified name of the VideoService's
+	// CreateProgressExport RPC.
+	VideoServiceCreateProgressExportProcedure = "/transcodely.v1.VideoService/CreateProgressExport"
+	// VideoServiceGetProgressExportProcedure is the fully-qualified name of the VideoService's
+	// GetProgressExport RPC.
+	VideoServiceGetProgressExportProcedure = "/transcodely.v1.VideoService/GetProgressExport"
 )
 
 // VideoServiceClient is a client for the transcodely.v1.VideoService service.
@@ -306,7 +327,7 @@ type VideoServiceClient interface {
 	// few seconds. Account refusals are the same as CreateJob's.
 	RestyleCaptions(context.Context, *connect.Request[v1.RestyleCaptionsRequest]) (*connect.Response[v1.RestyleCaptionsResponse], error)
 	// Makes another of a language's caption styles its default. The default
-	// style is the one players select for the language and the one labelled
+	// style is the one players select for the language and the one labeled
 	// with the language name alone; the previous default stays available
 	// under "<language> (<style>)". When the video streams as HLS, its master
 	// playlist is rewritten so the language's default rendition plays the new
@@ -403,6 +424,49 @@ type VideoServiceClient interface {
 	// when the video's captions were being changed at the same moment: nothing
 	// was changed, retry in a few seconds.
 	DeleteTextTrack(context.Context, *connect.Request[v1.DeleteTextTrackRequest]) (*connect.Response[v1.DeleteTextTrackResponse], error)
+	// Mint a playback token that lets one viewer watch this video in the
+	// hosted player, including a private video (see PlaybackSigningKeyService
+	// for the token format and how to sign one without this call). Signed with
+	// the app's newest active playback signing key; an app without one gets a
+	// key created first (its secret is never shown — rotate it to get one).
+	// Call it from your server, never from a browser.
+	CreatePlaybackToken(context.Context, *connect.Request[v1.CreatePlaybackTokenRequest]) (*connect.Response[v1.CreatePlaybackTokenResponse], error)
+	// One viewer's progress through one video in the hosted player: position,
+	// seconds actually played, share played and completion. Recorded only for
+	// player pages opened with a playback token that carries a viewer id
+	// ("sub"). not_found when nothing has been recorded yet.
+	GetViewerProgress(context.Context, *connect.Request[v1.GetViewerProgressRequest]) (*connect.Response[v1.GetViewerProgressResponse], error)
+	// Progress records in the app, most recently updated first: one viewer's
+	// (viewer_id), every viewer's of one video (video_id), or every viewer's
+	// of the videos carrying a tag (tag). Exactly one of the three is
+	// required; completed and updated_after narrow the list.
+	ListViewerProgress(context.Context, *connect.Request[v1.ListViewerProgressRequest]) (*connect.Response[v1.ListViewerProgressResponse], error)
+	// Delete every progress record of one viewer in the app, for an erasure
+	// request. Returns how many records were deleted (0 is not an error).
+	// Works for a suspended app too. It also withdraws every ready progress
+	// export of the app that covers one of the viewer's videos or a video
+	// that has been deleted (the export becomes expired and its file is
+	// deleted), and exports still being built are built again without the
+	// viewer. A player page still open with a valid playback token can record
+	// the viewer again until that token expires. A file you downloaded earlier is
+	// yours to delete. Webhook events already sent (video.viewer.completed
+	// carries the viewer id) stay in your endpoint's hands and in
+	// Transcodely's webhook event history until that history's retention
+	// removes them.
+	DeleteViewerData(context.Context, *connect.Request[v1.DeleteViewerDataRequest]) (*connect.Response[v1.DeleteViewerDataResponse], error)
+	// A progress roll-up across the videos carrying a tag (a course), or an
+	// explicit list of up to 200 videos: viewers and completions per video,
+	// the mean share played, and how many viewers completed every video.
+	// Progress counts what was played; it does not measure attention.
+	SummarizeViewerProgress(context.Context, *connect.Request[v1.SummarizeViewerProgressRequest]) (*connect.Response[v1.SummarizeViewerProgressResponse], error)
+	// Start a CSV export of the progress records of one video, or of the
+	// videos carrying a tag. The file is built in the background: poll
+	// GetProgressExport until status is "ready", then download it from
+	// download_url. At most 5 exports per app per hour.
+	CreateProgressExport(context.Context, *connect.Request[v1.CreateProgressExportRequest]) (*connect.Response[v1.CreateProgressExportResponse], error)
+	// One progress export. While it is ready, the response carries a
+	// download link valid for one hour, made fresh on every call.
+	GetProgressExport(context.Context, *connect.Request[v1.GetProgressExportRequest]) (*connect.Response[v1.GetProgressExportResponse], error)
 }
 
 // NewVideoServiceClient constructs a client for the transcodely.v1.VideoService service. By
@@ -572,6 +636,48 @@ func NewVideoServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(videoServiceMethods.ByName("DeleteTextTrack")),
 			connect.WithClientOptions(opts...),
 		),
+		createPlaybackToken: connect.NewClient[v1.CreatePlaybackTokenRequest, v1.CreatePlaybackTokenResponse](
+			httpClient,
+			baseURL+VideoServiceCreatePlaybackTokenProcedure,
+			connect.WithSchema(videoServiceMethods.ByName("CreatePlaybackToken")),
+			connect.WithClientOptions(opts...),
+		),
+		getViewerProgress: connect.NewClient[v1.GetViewerProgressRequest, v1.GetViewerProgressResponse](
+			httpClient,
+			baseURL+VideoServiceGetViewerProgressProcedure,
+			connect.WithSchema(videoServiceMethods.ByName("GetViewerProgress")),
+			connect.WithClientOptions(opts...),
+		),
+		listViewerProgress: connect.NewClient[v1.ListViewerProgressRequest, v1.ListViewerProgressResponse](
+			httpClient,
+			baseURL+VideoServiceListViewerProgressProcedure,
+			connect.WithSchema(videoServiceMethods.ByName("ListViewerProgress")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteViewerData: connect.NewClient[v1.DeleteViewerDataRequest, v1.DeleteViewerDataResponse](
+			httpClient,
+			baseURL+VideoServiceDeleteViewerDataProcedure,
+			connect.WithSchema(videoServiceMethods.ByName("DeleteViewerData")),
+			connect.WithClientOptions(opts...),
+		),
+		summarizeViewerProgress: connect.NewClient[v1.SummarizeViewerProgressRequest, v1.SummarizeViewerProgressResponse](
+			httpClient,
+			baseURL+VideoServiceSummarizeViewerProgressProcedure,
+			connect.WithSchema(videoServiceMethods.ByName("SummarizeViewerProgress")),
+			connect.WithClientOptions(opts...),
+		),
+		createProgressExport: connect.NewClient[v1.CreateProgressExportRequest, v1.CreateProgressExportResponse](
+			httpClient,
+			baseURL+VideoServiceCreateProgressExportProcedure,
+			connect.WithSchema(videoServiceMethods.ByName("CreateProgressExport")),
+			connect.WithClientOptions(opts...),
+		),
+		getProgressExport: connect.NewClient[v1.GetProgressExportRequest, v1.GetProgressExportResponse](
+			httpClient,
+			baseURL+VideoServiceGetProgressExportProcedure,
+			connect.WithSchema(videoServiceMethods.ByName("GetProgressExport")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -603,6 +709,13 @@ type videoServiceClient struct {
 	createTextTrack         *connect.Client[v1.CreateTextTrackRequest, v1.CreateTextTrackResponse]
 	completeTextTrackUpload *connect.Client[v1.CompleteTextTrackUploadRequest, v1.CompleteTextTrackUploadResponse]
 	deleteTextTrack         *connect.Client[v1.DeleteTextTrackRequest, v1.DeleteTextTrackResponse]
+	createPlaybackToken     *connect.Client[v1.CreatePlaybackTokenRequest, v1.CreatePlaybackTokenResponse]
+	getViewerProgress       *connect.Client[v1.GetViewerProgressRequest, v1.GetViewerProgressResponse]
+	listViewerProgress      *connect.Client[v1.ListViewerProgressRequest, v1.ListViewerProgressResponse]
+	deleteViewerData        *connect.Client[v1.DeleteViewerDataRequest, v1.DeleteViewerDataResponse]
+	summarizeViewerProgress *connect.Client[v1.SummarizeViewerProgressRequest, v1.SummarizeViewerProgressResponse]
+	createProgressExport    *connect.Client[v1.CreateProgressExportRequest, v1.CreateProgressExportResponse]
+	getProgressExport       *connect.Client[v1.GetProgressExportRequest, v1.GetProgressExportResponse]
 }
 
 // CreateUpload calls transcodely.v1.VideoService.CreateUpload.
@@ -733,6 +846,41 @@ func (c *videoServiceClient) CompleteTextTrackUpload(ctx context.Context, req *c
 // DeleteTextTrack calls transcodely.v1.VideoService.DeleteTextTrack.
 func (c *videoServiceClient) DeleteTextTrack(ctx context.Context, req *connect.Request[v1.DeleteTextTrackRequest]) (*connect.Response[v1.DeleteTextTrackResponse], error) {
 	return c.deleteTextTrack.CallUnary(ctx, req)
+}
+
+// CreatePlaybackToken calls transcodely.v1.VideoService.CreatePlaybackToken.
+func (c *videoServiceClient) CreatePlaybackToken(ctx context.Context, req *connect.Request[v1.CreatePlaybackTokenRequest]) (*connect.Response[v1.CreatePlaybackTokenResponse], error) {
+	return c.createPlaybackToken.CallUnary(ctx, req)
+}
+
+// GetViewerProgress calls transcodely.v1.VideoService.GetViewerProgress.
+func (c *videoServiceClient) GetViewerProgress(ctx context.Context, req *connect.Request[v1.GetViewerProgressRequest]) (*connect.Response[v1.GetViewerProgressResponse], error) {
+	return c.getViewerProgress.CallUnary(ctx, req)
+}
+
+// ListViewerProgress calls transcodely.v1.VideoService.ListViewerProgress.
+func (c *videoServiceClient) ListViewerProgress(ctx context.Context, req *connect.Request[v1.ListViewerProgressRequest]) (*connect.Response[v1.ListViewerProgressResponse], error) {
+	return c.listViewerProgress.CallUnary(ctx, req)
+}
+
+// DeleteViewerData calls transcodely.v1.VideoService.DeleteViewerData.
+func (c *videoServiceClient) DeleteViewerData(ctx context.Context, req *connect.Request[v1.DeleteViewerDataRequest]) (*connect.Response[v1.DeleteViewerDataResponse], error) {
+	return c.deleteViewerData.CallUnary(ctx, req)
+}
+
+// SummarizeViewerProgress calls transcodely.v1.VideoService.SummarizeViewerProgress.
+func (c *videoServiceClient) SummarizeViewerProgress(ctx context.Context, req *connect.Request[v1.SummarizeViewerProgressRequest]) (*connect.Response[v1.SummarizeViewerProgressResponse], error) {
+	return c.summarizeViewerProgress.CallUnary(ctx, req)
+}
+
+// CreateProgressExport calls transcodely.v1.VideoService.CreateProgressExport.
+func (c *videoServiceClient) CreateProgressExport(ctx context.Context, req *connect.Request[v1.CreateProgressExportRequest]) (*connect.Response[v1.CreateProgressExportResponse], error) {
+	return c.createProgressExport.CallUnary(ctx, req)
+}
+
+// GetProgressExport calls transcodely.v1.VideoService.GetProgressExport.
+func (c *videoServiceClient) GetProgressExport(ctx context.Context, req *connect.Request[v1.GetProgressExportRequest]) (*connect.Response[v1.GetProgressExportResponse], error) {
+	return c.getProgressExport.CallUnary(ctx, req)
 }
 
 // VideoServiceHandler is an implementation of the transcodely.v1.VideoService service.
@@ -932,7 +1080,7 @@ type VideoServiceHandler interface {
 	// few seconds. Account refusals are the same as CreateJob's.
 	RestyleCaptions(context.Context, *connect.Request[v1.RestyleCaptionsRequest]) (*connect.Response[v1.RestyleCaptionsResponse], error)
 	// Makes another of a language's caption styles its default. The default
-	// style is the one players select for the language and the one labelled
+	// style is the one players select for the language and the one labeled
 	// with the language name alone; the previous default stays available
 	// under "<language> (<style>)". When the video streams as HLS, its master
 	// playlist is rewritten so the language's default rendition plays the new
@@ -1029,6 +1177,49 @@ type VideoServiceHandler interface {
 	// when the video's captions were being changed at the same moment: nothing
 	// was changed, retry in a few seconds.
 	DeleteTextTrack(context.Context, *connect.Request[v1.DeleteTextTrackRequest]) (*connect.Response[v1.DeleteTextTrackResponse], error)
+	// Mint a playback token that lets one viewer watch this video in the
+	// hosted player, including a private video (see PlaybackSigningKeyService
+	// for the token format and how to sign one without this call). Signed with
+	// the app's newest active playback signing key; an app without one gets a
+	// key created first (its secret is never shown — rotate it to get one).
+	// Call it from your server, never from a browser.
+	CreatePlaybackToken(context.Context, *connect.Request[v1.CreatePlaybackTokenRequest]) (*connect.Response[v1.CreatePlaybackTokenResponse], error)
+	// One viewer's progress through one video in the hosted player: position,
+	// seconds actually played, share played and completion. Recorded only for
+	// player pages opened with a playback token that carries a viewer id
+	// ("sub"). not_found when nothing has been recorded yet.
+	GetViewerProgress(context.Context, *connect.Request[v1.GetViewerProgressRequest]) (*connect.Response[v1.GetViewerProgressResponse], error)
+	// Progress records in the app, most recently updated first: one viewer's
+	// (viewer_id), every viewer's of one video (video_id), or every viewer's
+	// of the videos carrying a tag (tag). Exactly one of the three is
+	// required; completed and updated_after narrow the list.
+	ListViewerProgress(context.Context, *connect.Request[v1.ListViewerProgressRequest]) (*connect.Response[v1.ListViewerProgressResponse], error)
+	// Delete every progress record of one viewer in the app, for an erasure
+	// request. Returns how many records were deleted (0 is not an error).
+	// Works for a suspended app too. It also withdraws every ready progress
+	// export of the app that covers one of the viewer's videos or a video
+	// that has been deleted (the export becomes expired and its file is
+	// deleted), and exports still being built are built again without the
+	// viewer. A player page still open with a valid playback token can record
+	// the viewer again until that token expires. A file you downloaded earlier is
+	// yours to delete. Webhook events already sent (video.viewer.completed
+	// carries the viewer id) stay in your endpoint's hands and in
+	// Transcodely's webhook event history until that history's retention
+	// removes them.
+	DeleteViewerData(context.Context, *connect.Request[v1.DeleteViewerDataRequest]) (*connect.Response[v1.DeleteViewerDataResponse], error)
+	// A progress roll-up across the videos carrying a tag (a course), or an
+	// explicit list of up to 200 videos: viewers and completions per video,
+	// the mean share played, and how many viewers completed every video.
+	// Progress counts what was played; it does not measure attention.
+	SummarizeViewerProgress(context.Context, *connect.Request[v1.SummarizeViewerProgressRequest]) (*connect.Response[v1.SummarizeViewerProgressResponse], error)
+	// Start a CSV export of the progress records of one video, or of the
+	// videos carrying a tag. The file is built in the background: poll
+	// GetProgressExport until status is "ready", then download it from
+	// download_url. At most 5 exports per app per hour.
+	CreateProgressExport(context.Context, *connect.Request[v1.CreateProgressExportRequest]) (*connect.Response[v1.CreateProgressExportResponse], error)
+	// One progress export. While it is ready, the response carries a
+	// download link valid for one hour, made fresh on every call.
+	GetProgressExport(context.Context, *connect.Request[v1.GetProgressExportRequest]) (*connect.Response[v1.GetProgressExportResponse], error)
 }
 
 // NewVideoServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -1194,6 +1385,48 @@ func NewVideoServiceHandler(svc VideoServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(videoServiceMethods.ByName("DeleteTextTrack")),
 		connect.WithHandlerOptions(opts...),
 	)
+	videoServiceCreatePlaybackTokenHandler := connect.NewUnaryHandler(
+		VideoServiceCreatePlaybackTokenProcedure,
+		svc.CreatePlaybackToken,
+		connect.WithSchema(videoServiceMethods.ByName("CreatePlaybackToken")),
+		connect.WithHandlerOptions(opts...),
+	)
+	videoServiceGetViewerProgressHandler := connect.NewUnaryHandler(
+		VideoServiceGetViewerProgressProcedure,
+		svc.GetViewerProgress,
+		connect.WithSchema(videoServiceMethods.ByName("GetViewerProgress")),
+		connect.WithHandlerOptions(opts...),
+	)
+	videoServiceListViewerProgressHandler := connect.NewUnaryHandler(
+		VideoServiceListViewerProgressProcedure,
+		svc.ListViewerProgress,
+		connect.WithSchema(videoServiceMethods.ByName("ListViewerProgress")),
+		connect.WithHandlerOptions(opts...),
+	)
+	videoServiceDeleteViewerDataHandler := connect.NewUnaryHandler(
+		VideoServiceDeleteViewerDataProcedure,
+		svc.DeleteViewerData,
+		connect.WithSchema(videoServiceMethods.ByName("DeleteViewerData")),
+		connect.WithHandlerOptions(opts...),
+	)
+	videoServiceSummarizeViewerProgressHandler := connect.NewUnaryHandler(
+		VideoServiceSummarizeViewerProgressProcedure,
+		svc.SummarizeViewerProgress,
+		connect.WithSchema(videoServiceMethods.ByName("SummarizeViewerProgress")),
+		connect.WithHandlerOptions(opts...),
+	)
+	videoServiceCreateProgressExportHandler := connect.NewUnaryHandler(
+		VideoServiceCreateProgressExportProcedure,
+		svc.CreateProgressExport,
+		connect.WithSchema(videoServiceMethods.ByName("CreateProgressExport")),
+		connect.WithHandlerOptions(opts...),
+	)
+	videoServiceGetProgressExportHandler := connect.NewUnaryHandler(
+		VideoServiceGetProgressExportProcedure,
+		svc.GetProgressExport,
+		connect.WithSchema(videoServiceMethods.ByName("GetProgressExport")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/transcodely.v1.VideoService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case VideoServiceCreateUploadProcedure:
@@ -1248,6 +1481,20 @@ func NewVideoServiceHandler(svc VideoServiceHandler, opts ...connect.HandlerOpti
 			videoServiceCompleteTextTrackUploadHandler.ServeHTTP(w, r)
 		case VideoServiceDeleteTextTrackProcedure:
 			videoServiceDeleteTextTrackHandler.ServeHTTP(w, r)
+		case VideoServiceCreatePlaybackTokenProcedure:
+			videoServiceCreatePlaybackTokenHandler.ServeHTTP(w, r)
+		case VideoServiceGetViewerProgressProcedure:
+			videoServiceGetViewerProgressHandler.ServeHTTP(w, r)
+		case VideoServiceListViewerProgressProcedure:
+			videoServiceListViewerProgressHandler.ServeHTTP(w, r)
+		case VideoServiceDeleteViewerDataProcedure:
+			videoServiceDeleteViewerDataHandler.ServeHTTP(w, r)
+		case VideoServiceSummarizeViewerProgressProcedure:
+			videoServiceSummarizeViewerProgressHandler.ServeHTTP(w, r)
+		case VideoServiceCreateProgressExportProcedure:
+			videoServiceCreateProgressExportHandler.ServeHTTP(w, r)
+		case VideoServiceGetProgressExportProcedure:
+			videoServiceGetProgressExportHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1359,4 +1606,32 @@ func (UnimplementedVideoServiceHandler) CompleteTextTrackUpload(context.Context,
 
 func (UnimplementedVideoServiceHandler) DeleteTextTrack(context.Context, *connect.Request[v1.DeleteTextTrackRequest]) (*connect.Response[v1.DeleteTextTrackResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("transcodely.v1.VideoService.DeleteTextTrack is not implemented"))
+}
+
+func (UnimplementedVideoServiceHandler) CreatePlaybackToken(context.Context, *connect.Request[v1.CreatePlaybackTokenRequest]) (*connect.Response[v1.CreatePlaybackTokenResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("transcodely.v1.VideoService.CreatePlaybackToken is not implemented"))
+}
+
+func (UnimplementedVideoServiceHandler) GetViewerProgress(context.Context, *connect.Request[v1.GetViewerProgressRequest]) (*connect.Response[v1.GetViewerProgressResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("transcodely.v1.VideoService.GetViewerProgress is not implemented"))
+}
+
+func (UnimplementedVideoServiceHandler) ListViewerProgress(context.Context, *connect.Request[v1.ListViewerProgressRequest]) (*connect.Response[v1.ListViewerProgressResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("transcodely.v1.VideoService.ListViewerProgress is not implemented"))
+}
+
+func (UnimplementedVideoServiceHandler) DeleteViewerData(context.Context, *connect.Request[v1.DeleteViewerDataRequest]) (*connect.Response[v1.DeleteViewerDataResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("transcodely.v1.VideoService.DeleteViewerData is not implemented"))
+}
+
+func (UnimplementedVideoServiceHandler) SummarizeViewerProgress(context.Context, *connect.Request[v1.SummarizeViewerProgressRequest]) (*connect.Response[v1.SummarizeViewerProgressResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("transcodely.v1.VideoService.SummarizeViewerProgress is not implemented"))
+}
+
+func (UnimplementedVideoServiceHandler) CreateProgressExport(context.Context, *connect.Request[v1.CreateProgressExportRequest]) (*connect.Response[v1.CreateProgressExportResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("transcodely.v1.VideoService.CreateProgressExport is not implemented"))
+}
+
+func (UnimplementedVideoServiceHandler) GetProgressExport(context.Context, *connect.Request[v1.GetProgressExportRequest]) (*connect.Response[v1.GetProgressExportResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("transcodely.v1.VideoService.GetProgressExport is not implemented"))
 }

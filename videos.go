@@ -477,6 +477,156 @@ func (v *Videos) DeleteTextTrack(ctx context.Context, params *VideoDeleteTextTra
 	return resp.Msg.GetVideo(), nil
 }
 
+// CreatePlaybackToken mints a playback token that lets one viewer watch one
+// video (params.VideoId, any visibility) in the hosted player, including a
+// private video. Call it from your server, never from a browser. The result
+// carries the token ("ptk_…"), its expiry and PlayerUrl, the hosted player
+// page with the token, ready to use as an iframe src. The token is a
+// credential: never log it or the PlayerUrl.
+//
+// Optional: ViewerId (your own opaque id for the viewer, 1 to 128
+// characters, no control characters; it enables viewer progress, see
+// [Videos.GetViewerProgress]), ExpiresIn (seconds, 60 to 86400, default
+// 14400), OverlayText (1 to 80 characters drawn over the video), MaxResolution
+// ("480p", "720p", "1080p", "1440p" or "2160p") and CompleteAt (the share of
+// the video the viewer must play before their record is completed, 0.1 to
+// 1.0, default 0.9).
+//
+// The token is signed with the app's newest active playback signing key; an
+// app without one gets a key created first (its secret is never shown; rotate
+// it to get one). Tokens are not stored and cannot be revoked one by one:
+// rotate the signing key with ExpirePreviousIn 0 to revoke every token it
+// signed. To sign a token with no network call, use [SignPlaybackToken].
+func (v *Videos) CreatePlaybackToken(ctx context.Context, params *VideoCreatePlaybackTokenParams) (*VideoCreatePlaybackTokenResult, error) {
+	if params == nil {
+		params = &VideoCreatePlaybackTokenParams{}
+	}
+	resp, err := v.client.CreatePlaybackToken(ctx, connect.NewRequest(params))
+	if err != nil {
+		return nil, fromConnectError(err)
+	}
+	return resp.Msg, nil
+}
+
+// GetViewerProgress returns one viewer's progress through one video in the
+// hosted player (params.VideoId, params.ViewerId): resume position, seconds
+// actually played (PlayedSeconds), share played (PercentPlayed) and
+// completion. Progress is recorded only for player pages opened with a
+// playback token that carries a viewer id. When nothing has been recorded yet
+// it is a *NotFoundError with code viewer_progress_not_found; treat that as
+// "not started".
+func (v *Videos) GetViewerProgress(ctx context.Context, params *VideoGetViewerProgressParams) (*ViewerProgress, error) {
+	if params == nil {
+		params = &VideoGetViewerProgressParams{}
+	}
+	resp, err := v.client.GetViewerProgress(ctx, connect.NewRequest(params))
+	if err != nil {
+		return nil, fromConnectError(err)
+	}
+	return resp.Msg.GetProgress(), nil
+}
+
+// ListViewerProgress returns an iterator over progress records in the app,
+// most recently updated first: one viewer's (params.ViewerId), every viewer's
+// of one video (params.VideoId), or every viewer's of the videos carrying a
+// tag (params.Tag). Exactly one of the three is required; Completed and
+// UpdatedAfter narrow the list, PageSize (1 to 100, default 20) sets the page
+// size. A record that is still being played can move between pages during a
+// walk.
+func (v *Videos) ListViewerProgress(ctx context.Context, params *VideoListViewerProgressParams) *Iter[*ViewerProgress] {
+	if params == nil {
+		params = &VideoListViewerProgressParams{}
+	}
+	return newIter(ctx, func(ctx context.Context, cursor string) ([]*ViewerProgress, string, error) {
+		req := proto.Clone(params).(*VideoListViewerProgressParams)
+		if cursor != "" {
+			req.PageToken = &cursor
+		}
+		resp, err := v.client.ListViewerProgress(ctx, connect.NewRequest(req))
+		if err != nil {
+			return nil, "", fromConnectError(err)
+		}
+		return resp.Msg.GetProgress(), resp.Msg.GetNextPageToken(), nil
+	})
+}
+
+// DeleteViewerData deletes every progress record of one viewer
+// (params.ViewerId) in the app, for an erasure request, and returns how many
+// were deleted (DeletedCount; 0 is not an error). It works for a suspended
+// app too. It also withdraws every ready progress export of the app that
+// covers one of the viewer's videos or a deleted video, and exports still
+// being built are built again without the viewer. A player page still open
+// with a valid playback token can record the viewer again until that token
+// expires.
+//
+// A retry after a lost response deletes nothing more and reports
+// DeletedCount 0: the count is that of the attempt that answered.
+func (v *Videos) DeleteViewerData(ctx context.Context, params *VideoDeleteViewerDataParams) (*VideoDeleteViewerDataResult, error) {
+	if params == nil {
+		params = &VideoDeleteViewerDataParams{}
+	}
+	resp, err := v.client.DeleteViewerData(ctx, connect.NewRequest(params))
+	if err != nil {
+		return nil, fromConnectError(err)
+	}
+	return resp.Msg, nil
+}
+
+// SummarizeViewerProgress returns a progress roll-up across the videos
+// carrying a tag (params.Tag, for a course) or an explicit list of up to 200
+// videos (params.VideoIds): viewers and completions per video, the mean share
+// played, and how many viewers completed every video. Progress counts what
+// was played; it does not measure attention.
+func (v *Videos) SummarizeViewerProgress(ctx context.Context, params *VideoSummarizeViewerProgressParams) (*ViewerProgressSummary, error) {
+	if params == nil {
+		params = &VideoSummarizeViewerProgressParams{}
+	}
+	resp, err := v.client.SummarizeViewerProgress(ctx, connect.NewRequest(params))
+	if err != nil {
+		return nil, fromConnectError(err)
+	}
+	return resp.Msg.GetSummary(), nil
+}
+
+// CreateProgressExport starts a CSV export of the progress records of one
+// video (params.VideoId) or of the videos carrying a tag (params.Tag),
+// optionally only records updated after params.UpdatedAfter. The file is
+// built in the background: poll [Videos.GetProgressExport] until the status
+// is ProgressExportStatusReady, then download it from DownloadUrl.
+//
+// At most 5 exports per app per hour; a sixth is a *RateLimitError with code
+// progress_export_rate_limited. The client retries it a few times like every
+// rate limit, which does not help within the hour: wait, or download a ready
+// export again with GetProgressExport.
+//
+// No automatic Idempotency-Key is sent: there is no way to look an export up
+// except by the id this call returns, so a retry after a lost response
+// starts a second export (counted against the 5) rather than answering a
+// conflict that would hide both ids.
+func (v *Videos) CreateProgressExport(ctx context.Context, params *VideoCreateProgressExportParams) (*ProgressExport, error) {
+	if params == nil {
+		params = &VideoCreateProgressExportParams{}
+	}
+	resp, err := v.client.CreateProgressExport(ctx, connect.NewRequest(params))
+	if err != nil {
+		return nil, fromConnectError(err)
+	}
+	return resp.Msg.GetExport(), nil
+}
+
+// GetProgressExport fetches a progress export by ID (`pex_*`). While it is
+// ready, DownloadUrl is a fresh link valid for one hour, made on every call.
+// Treat the link like a password: anyone holding it can download the file
+// until it expires. An unknown ID is a *NotFoundError with code
+// progress_export_not_found.
+func (v *Videos) GetProgressExport(ctx context.Context, id string) (*ProgressExport, error) {
+	resp, err := v.client.GetProgressExport(ctx, connect.NewRequest(&v1.GetProgressExportRequest{Id: id}))
+	if err != nil {
+		return nil, fromConnectError(err)
+	}
+	return resp.Msg.GetExport(), nil
+}
+
 type videoWatchAdapter struct {
 	stream *connect.ServerStreamForClient[v1.WatchVideoResponse]
 }

@@ -103,22 +103,48 @@ func (b *Billing) GetBillingProfile(ctx context.Context) (*BillingProfile, error
 	return resp.Msg.GetProfile(), nil
 }
 
-// CreateBillingPortalSession returns a short-lived URL for the payment
+// CreateBillingPortalSession returns a short-lived session for the payment
 // provider's hosted billing portal — where a customer adds or replaces a
 // payment method and finds their receipts.
 //
-// The first call for an organization also links it to the payment provider, so
-// the portal comes back already attached to this organization's billing
-// account. Safe to call repeatedly.
+// It returns a nil session (and no error) when the API answers with a
+// checkout, i.e. while the organization has not completed its billing setup.
 //
 // The session is single-use and expires; request a fresh one per visit instead
 // of storing the URL.
+//
+// Deprecated: use [Billing.CreateBillingSession], which returns the whole
+// answer: either the portal Session or the Checkout.
 func (b *Billing) CreateBillingPortalSession(ctx context.Context) (*BillingPortalSession, error) {
+	res, err := b.CreateBillingSession(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return res.GetSession(), nil
+}
+
+// CreateBillingSession returns the whole CreateBillingPortalSession answer:
+// it starts adding or managing a payment method. Card details never touch
+// the Transcodely API; they are entered at the payment provider. Exactly one of the result's two fields is set; send the customer
+// wherever it says:
+//
+//   - Session: a short-lived session for the provider's billing portal, where
+//     a payment method is added or replaced and receipts live. Returned when
+//     the organization's billing setup is complete.
+//   - Checkout: a hosted checkout page that saves a payment method and
+//     completes the organization's billing setup in one step (nothing is
+//     charged there). Returned while that setup has not been completed.
+//
+// The first call for an organization also creates its customer record at the
+// payment provider. Safe to call repeatedly: it never creates a second
+// customer. Refused with code billing_setup_unavailable when billing setup
+// cannot be completed right now; nothing is saved or charged then.
+func (b *Billing) CreateBillingSession(ctx context.Context) (*BillingPortalSessionResult, error) {
 	resp, err := b.client.CreateBillingPortalSession(ctx, connect.NewRequest(&v1.CreateBillingPortalSessionRequest{}))
 	if err != nil {
 		return nil, fromConnectError(err)
 	}
-	return resp.Msg.GetSession(), nil
+	return resp.Msg, nil
 }
 
 // GetBudget returns the organization's monthly budget together with the spend

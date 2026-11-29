@@ -37,10 +37,12 @@
 //	}
 //
 // All resources hang off the root [Client]: Jobs, Videos, Presets, Origins,
-// IngestRules, Imports, Apps, APIKeys, Organizations, Memberships, Users, Health,
-// WebhookEndpoints, Events, Billing.
+// IngestRules, Imports, PlaybackSigningKeys, Apps, APIKeys, Organizations,
+// Memberships, Users, Health, WebhookEndpoints, Events, Billing.
 //
 // Verify inbound webhook deliveries with the package-level [ConstructEvent].
+// Sign playback tokens on your own server with the package-level
+// [SignPlaybackToken] (no network call).
 //
 // Errors are typed; switch on them with errors.As. See the [Error] interface
 // for the common surface and [APIConnectionError], [APIError],
@@ -81,7 +83,12 @@ type Client struct {
 
 	// Imports brings a whole video library in as hosted videos: a list of
 	// source URLs, a quote, and a spend cap. See [Imports].
-	Imports       *Imports
+	Imports *Imports
+
+	// PlaybackSigningKeys manages the secrets that sign playback tokens for
+	// the hosted player. See [PlaybackSigningKeys] and [SignPlaybackToken].
+	PlaybackSigningKeys *PlaybackSigningKeys
+
 	Apps          *Apps
 	APIKeys       *APIKeys
 	Organizations *Organizations
@@ -139,6 +146,7 @@ func New(apiKey string, opts ...Option) (*Client, error) {
 	c.Origins = newOrigins(transcodelyv1connect.NewOriginServiceClient(cfg.httpClient, cfg.baseURL, unaryOpts...))
 	c.IngestRules = newIngestRules(transcodelyv1connect.NewIngestRuleServiceClient(cfg.httpClient, cfg.baseURL, unaryOpts...))
 	c.Imports = newImports(transcodelyv1connect.NewImportServiceClient(cfg.httpClient, cfg.baseURL, unaryOpts...))
+	c.PlaybackSigningKeys = newPlaybackSigningKeys(transcodelyv1connect.NewPlaybackSigningKeyServiceClient(cfg.httpClient, cfg.baseURL, unaryOpts...))
 	c.Apps = newApps(transcodelyv1connect.NewAppServiceClient(cfg.httpClient, cfg.baseURL, unaryOpts...))
 	c.APIKeys = newAPIKeys(transcodelyv1connect.NewAPIKeyServiceClient(cfg.httpClient, cfg.baseURL, unaryOpts...))
 	c.Organizations = newOrganizations(transcodelyv1connect.NewOrganizationServiceClient(cfg.httpClient, cfg.baseURL, unaryOpts...))

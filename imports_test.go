@@ -77,8 +77,8 @@ var (
 // name on the facade, so a new RPC cannot ship unreachable.
 func TestImports_FacadeCoversEveryRPC(t *testing.T) {
 	iface := reflect.TypeOf((*transcodelyv1connect.ImportServiceClient)(nil)).Elem()
-	if iface.NumMethod() != 10 {
-		t.Fatalf("ImportServiceClient has %d methods, want 10", iface.NumMethod())
+	if iface.NumMethod() != 13 {
+		t.Fatalf("ImportServiceClient has %d methods, want 13", iface.NumMethod())
 	}
 	var want []string
 	for i := range iface.NumMethod() {
@@ -250,9 +250,11 @@ func TestImports_Create_WireShapeAndQuote(t *testing.T) {
 		t.Error("Create sent no Idempotency-Key")
 	}
 	// The SDK codec emits unpopulated fields; the API ignores zero values.
+	// An unset message field (source.vimeo) is emitted as null, which the
+	// API reads as absent.
 	assertBody(t, req.Body, `{
 		"app_id":"",
-		"source":{"type":"urls"},
+		"source":{"type":"urls","vimeo":null},
 		"defaults":{"visibility":"unlisted","preset":"","auto_captions":true,"auto_translations":["deu"],"tags":["imported"]},
 		"items":[
 			{"url":"https://cdn.example.com/a.mp4","external_id":"lesson-1","title":"Lesson 1","description":"",

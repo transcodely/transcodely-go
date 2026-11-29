@@ -81,6 +81,12 @@ const (
 	// finished and none rendered, or a create-time highlights request was
 	// refused. The payload is the Video, with Highlights.
 	EventTypeVideoHighlightsFailed EventType = "video.highlights.failed"
+	// EventTypeVideoViewerCompleted fires once per (video, viewer) progress
+	// record when it first becomes completed. The payload is the
+	// ViewerProgress record, not a Video: use [WebhookEvent.ViewerProgress].
+	// Deliveries can repeat on retry; de-duplicate on the event ID (or
+	// VideoId + ViewerId).
+	EventTypeVideoViewerCompleted  EventType = "video.viewer.completed"
 	EventTypeAppCreated            EventType = "app.created"
 	EventTypeAppUpdated            EventType = "app.updated"
 	EventTypeAppSpendLimitWarning  EventType = "app.spend_limit_warning"
@@ -119,6 +125,7 @@ var WebhookEventTypes = []EventType{
 	EventTypeVideoInsightsFailed,
 	EventTypeVideoHighlightsReady,
 	EventTypeVideoHighlightsFailed,
+	EventTypeVideoViewerCompleted,
 	EventTypeAppCreated,
 	EventTypeAppUpdated,
 	EventTypeAppSpendLimitWarning,
@@ -273,7 +280,8 @@ func (e *WebhookEvent) JobOutput() (*JobOutput, bool) {
 // Video returns the decoded Video and true for video.* events, else (nil,
 // false). The video.insights.ready and video.insights.failed events carry a
 // TranscriptInsights entry rather than a Video snapshot: use
-// [WebhookEvent.Insights] for those.
+// [WebhookEvent.Insights] for those. The video.viewer.completed event carries
+// a ViewerProgress record: use [WebhookEvent.ViewerProgress].
 func (e *WebhookEvent) Video() (*Video, bool) {
 	v, ok := e.data.(*Video)
 	return v, ok
@@ -302,6 +310,15 @@ func (e *WebhookEvent) App() (*App, bool) {
 func (e *WebhookEvent) Import() (*Import, bool) {
 	i, ok := e.data.(*Import)
 	return i, ok
+}
+
+// ViewerProgress returns the decoded ViewerProgress record and true for the
+// video.viewer.completed event, else (nil, false). Its VideoId and ViewerId
+// say who completed which video; PlayedSeconds and PercentPlayed say how much
+// was played.
+func (e *WebhookEvent) ViewerProgress() (*ViewerProgress, bool) {
+	p, ok := e.data.(*ViewerProgress)
+	return p, ok
 }
 
 // SpendLimitNotification is the payload of the app.spend_limit_warning and
@@ -383,6 +400,8 @@ func resourceForEventType(t string) proto.Message {
 		return nil
 	case string(EventTypeVideoInsightsReady), string(EventTypeVideoInsightsFailed):
 		return &v1.TranscriptInsights{}
+	case string(EventTypeVideoViewerCompleted):
+		return &v1.ViewerProgress{}
 	}
 	switch {
 	case strings.HasPrefix(t, "output."):

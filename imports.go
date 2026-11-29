@@ -188,3 +188,66 @@ func (i *Imports) ListItems(ctx context.Context, params *ImportItemListParams) *
 		return resp.Msg.GetItems(), resp.Msg.GetPagination().GetNextCursor(), nil
 	})
 }
+
+// Preview reads a source library (params.Source, e.g. a Vimeo library) and
+// says what an import of it would bring in and cost, without creating
+// anything: the source account, its folders and videos, which videos can be
+// imported and, for the rest, why not (ImportPreviewVideo.Reason), and the
+// quote for the importable ones.
+//
+// Vimeo import is not available yet: until it is, every request with a vimeo
+// source is refused with invalid_argument, code parameter_unsupported
+// ("Vimeo import is not available yet."), before anything is stored or Vimeo
+// is called. Not available for a urls source either. The Vimeo access token
+// in params is a secret: never log params.
+func (i *Imports) Preview(ctx context.Context, params *ImportPreviewParams) (*ImportPreview, error) {
+	if params == nil {
+		params = &ImportPreviewParams{}
+	}
+	resp, err := i.client.Preview(ctx, connect.NewRequest(params))
+	if err != nil {
+		return nil, fromConnectError(err)
+	}
+	return resp.Msg.GetPreview(), nil
+}
+
+// UpdateSourceCredentials replaces a source-library import's credential
+// (params.Vimeo.AccessToken) on a draft, running or paused import. The
+// credential is checked against the source first; an import paused with
+// ImportPauseReasonSourceCredentialsInvalid or
+// ImportPauseReasonSourceCredentialsExpired resumes. The new credential is
+// kept for 7 days.
+//
+// Not available yet, like every Vimeo import request: refused with
+// invalid_argument, code parameter_unsupported. The access token is a
+// secret: never log params.
+func (i *Imports) UpdateSourceCredentials(ctx context.Context, params *ImportUpdateSourceCredentialsParams) (*Import, error) {
+	if params == nil {
+		params = &ImportUpdateSourceCredentialsParams{}
+	}
+	resp, err := i.client.UpdateSourceCredentials(ctx, connect.NewRequest(params))
+	if err != nil {
+		return nil, fromConnectError(err)
+	}
+	return resp.Msg.GetImport(), nil
+}
+
+// ExportMapping downloads the mapping of an import's source videos to the
+// videos created from them (params.Id), as CSV (the default) or JSON
+// (params.Format): source id and URL, Transcodely video id, player URL and
+// embed code, status, which source file was used, and the source's embed
+// privacy. Source videos that could not be imported are listed too, with the
+// reason. The result carries the file (Content), its ContentType and a
+// suggested Filename. It answers for any import; the source columns are
+// filled for source-library imports, which are not available yet (see
+// [Imports.Preview]).
+func (i *Imports) ExportMapping(ctx context.Context, params *ImportExportMappingParams) (*ImportExportMappingResult, error) {
+	if params == nil {
+		params = &ImportExportMappingParams{}
+	}
+	resp, err := i.client.ExportMapping(ctx, connect.NewRequest(params))
+	if err != nil {
+		return nil, fromConnectError(err)
+	}
+	return resp.Msg, nil
+}

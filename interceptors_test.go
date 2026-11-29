@@ -29,6 +29,18 @@ func TestIsMutating(t *testing.T) {
 		{"/transcodely.v1.ImportService/Get", false},
 		{"/transcodely.v1.ImportService/ListItems", false},
 		{"/transcodely.v1.JobService/Watch", false},
+		// A signing key's Create is keyed: a retry must not mint a second key.
+		{"/transcodely.v1.PlaybackSigningKeyService/Create", true},
+		// Rotate is refused on its second run by the API (already_rotated),
+		// so it stays unkeyed; see PlaybackSigningKeys.Rotate.
+		{"/transcodely.v1.PlaybackSigningKeyService/Rotate", false},
+		{"/transcodely.v1.PlaybackSigningKeyService/Delete", false},
+		// No way to look an export up but by the returned id: a keyed replay
+		// would hide it. See Videos.CreateProgressExport.
+		{"/transcodely.v1.VideoService/CreateProgressExport", false},
+		{"/transcodely.v1.VideoService/CreatePlaybackToken", false},
+		{"/transcodely.v1.VideoService/DeleteViewerData", false},
+		{"/transcodely.v1.ImportService/UpdateSourceCredentials", false},
 		// "/CreatePolicy" must NOT match — the suffix has to be exactly "/Create".
 		{"/transcodely.v1.PolicyService/CreatePolicy", false},
 	}

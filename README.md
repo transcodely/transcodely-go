@@ -177,8 +177,8 @@ track := &transcodely.SubtitleTrack{
 
 For a hosted upload or URL ingest, set `AutoCaptions` and `AutoInsights` on
 `UploadCreateParams`, `MultipartCreateParams` or `VideoCreateFromUrlParams`
-instead (`AutoInsights` requires `AutoCaptions`; EUR 0.02 per video + EUR 0.005
-per source minute on top of captions).
+instead (`AutoInsights` requires `AutoCaptions`; EUR 0.05 per video + EUR 0.005
+per source minute on top of captions, at list price).
 
 On a hosted video each rendition carries a short-lived `signed_url`, re-issued
 on every read, so fetch the video right before downloading:
@@ -212,8 +212,8 @@ webhook events (`transcodely.EventTypeJobInsightsReady` / `...Failed`) tell
 you when an insights pass finishes.
 
 A hosted video that already has AI captions can get insights without
-transcribing again (EUR 0.02 per video + EUR 0.005 per source minute, charged
-only when ready):
+transcribing again (EUR 0.05 per video + EUR 0.005 per source minute at list
+price, charged only when ready):
 
 ```go
 ins, err := client.Videos.GenerateInsights(ctx, &transcodely.VideoGenerateInsightsParams{

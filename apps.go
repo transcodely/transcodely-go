@@ -78,7 +78,11 @@ func (a *Apps) List(ctx context.Context, params *AppListParams) *Iter[*App] {
 		if req.Pagination == nil {
 			req.Pagination = &PaginationRequest{}
 		}
-		req.Pagination.Cursor = cursor
+		// The first page keeps a caller-supplied starting cursor; every later
+		// page carries the server's next_cursor verbatim.
+		if cursor != "" {
+			req.Pagination.Cursor = cursor
+		}
 		resp, err := a.client.List(ctx, connect.NewRequest(req))
 		if err != nil {
 			return nil, "", fromConnectError(err)

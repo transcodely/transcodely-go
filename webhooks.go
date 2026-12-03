@@ -81,7 +81,11 @@ func (w *WebhookEndpoints) List(ctx context.Context, params *WebhookEndpointList
 		if req.Pagination == nil {
 			req.Pagination = &PaginationRequest{}
 		}
-		req.Pagination.Cursor = cursor
+		// The first page keeps a caller-supplied starting cursor; every later
+		// page carries the server's next_cursor verbatim.
+		if cursor != "" {
+			req.Pagination.Cursor = cursor
+		}
 		resp, err := w.client.ListWebhookEndpoints(ctx, connect.NewRequest(req))
 		if err != nil {
 			return nil, "", fromConnectError(err)
@@ -127,7 +131,11 @@ func (w *WebhookEndpoints) ListDeliveries(ctx context.Context, params *WebhookDe
 		if req.Pagination == nil {
 			req.Pagination = &PaginationRequest{}
 		}
-		req.Pagination.Cursor = cursor
+		// The first page keeps a caller-supplied starting cursor; every later
+		// page carries the server's next_cursor verbatim.
+		if cursor != "" {
+			req.Pagination.Cursor = cursor
+		}
 		resp, err := w.client.ListWebhookDeliveries(ctx, connect.NewRequest(req))
 		if err != nil {
 			return nil, "", fromConnectError(err)

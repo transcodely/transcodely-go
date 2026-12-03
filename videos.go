@@ -239,8 +239,9 @@ func (v *Videos) GetSeoMarkup(ctx context.Context, params *VideoGetSeoMarkupPara
 // video's existing AI captions, without transcribing again, and returns the
 // entry in status pending. It also appears on Video.Insights, and the
 // video.insights.ready or video.insights.failed webhook fires when it
-// finishes. Billed EUR 0.02 per video plus EUR 0.005 per minute of source,
-// charged only when the insights become ready.
+// finishes. Billed EUR 0.05 per video plus EUR 0.005 per minute of source at
+// list price (a custom rate card may differ; see Apps.GetPricing), charged
+// only when the insights become ready.
 //
 // While an entry for the same video and language is pending, the call returns
 // that entry and bills nothing new. Set params.Language when the video has

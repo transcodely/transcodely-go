@@ -24,12 +24,24 @@ type fakeVideoGetClient struct {
 	errMsg   string
 	err      error
 	gets     int
+	times    []time.Time
+	// block, when set, makes every read hang until its context ends (or
+	// block passes, as a guard against a test hanging forever).
+	block time.Duration
 }
 
-func (f *fakeVideoGetClient) Get(_ context.Context, req *connect.Request[v1.GetVideoRequest]) (*connect.Response[v1.GetVideoResponse], error) {
+func (f *fakeVideoGetClient) Get(ctx context.Context, req *connect.Request[v1.GetVideoRequest]) (*connect.Response[v1.GetVideoResponse], error) {
+	if f.block > 0 {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(f.block):
+		}
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.gets++
+	f.times = append(f.times, time.Now())
 	if f.err != nil {
 		return nil, f.err
 	}
@@ -138,5 +150,31 @@ func TestWaitUntilReady_RejectsNegativeOptions(t *testing.T) {
 	}
 	if f.gets != 0 {
 		t.Errorf("reads = %d, want 0", f.gets)
+	}
+}
+
+// A very short PollInterval is raised to the floor, so a typo cannot turn the
+// wait into a busy loop against the API.
+func TestWaitUntilReady_PollIntervalHasAFloor(t *testing.T) {
+	f := &fakeVideoGetClient{statuses: []string{"processing", "ready"}}
+	if _, err := waitVideos(f).WaitUntilReady(context.Background(), "vid_1", &WaitOptions{PollInterval: time.Nanosecond}); err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	if gap := f.times[1].Sub(f.times[0]); gap < MinWaitPollInterval-10*time.Millisecond {
+		t.Errorf("reads %s apart, want at least %s", gap, MinWaitPollInterval)
+	}
+}
+
+// A slow read cannot run past Timeout: each read is bounded by the time left.
+func TestWaitUntilReady_SlowReadIsBoundedByTimeout(t *testing.T) {
+	f := &fakeVideoGetClient{statuses: []string{"processing"}, block: 5 * time.Second}
+	start := time.Now()
+	_, err := waitVideos(f).WaitUntilReady(context.Background(), "vid_1", &WaitOptions{Timeout: 50 * time.Millisecond})
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Errorf("took %s with a 50ms timeout", elapsed)
+	}
+	var timeout *WaitTimeoutError
+	if !errors.As(err, &timeout) || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want *WaitTimeoutError", err)
 	}
 }

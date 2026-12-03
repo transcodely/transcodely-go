@@ -10,13 +10,18 @@ import (
 // video when WaitOptions.PollInterval is 0.
 const DefaultWaitPollInterval = 2 * time.Second
 
+// MinWaitPollInterval is the shortest PollInterval [Videos.WaitUntilReady]
+// uses; a shorter one is raised to it.
+const MinWaitPollInterval = 500 * time.Millisecond
+
 // WaitOptions configures [Videos.WaitUntilReady]. The zero value polls every
 // 2 seconds for as long as ctx allows.
 type WaitOptions struct {
 	// Timeout gives up after this long with a *WaitTimeoutError. 0 means no
 	// limit beyond ctx's own deadline.
 	Timeout time.Duration
-	// PollInterval is the time between two reads. 0 means 2 seconds.
+	// PollInterval is the time between two reads. 0 means 2 seconds; less
+	// than 500 ms is raised to 500 ms.
 	PollInterval time.Duration
 }
 
@@ -42,7 +47,8 @@ type WaitTimeoutError struct {
 
 // WaitUntilReady blocks until the video is ready and returns it, carrying
 // PlaybackUrl, EmbedUrl and the rest of the playback surface. It reads the
-// video every opts.PollInterval (nil opts uses the defaults).
+// video every opts.PollInterval (nil opts uses the defaults), and bounds each
+// read by the time left before opts.Timeout.
 //
 // Call it after the upload has completed ([Uploads.PutFile] returns then). A
 // video still uploading is waiting for its bytes, not processing, so waiting
@@ -66,19 +72,46 @@ func (v *Videos) WaitUntilReady(ctx context.Context, id string, opts *WaitOption
 	if interval == 0 {
 		interval = DefaultWaitPollInterval
 	}
+	interval = max(interval, MinWaitPollInterval)
+
+	// readCtx bounds every read by the timeout, so a slow read cannot run
+	// past it; ctx stays the caller's own.
+	readCtx := ctx
 	var deadline time.Time
 	if opts.Timeout > 0 {
 		deadline = time.Now().Add(opts.Timeout)
+		var cancel context.CancelFunc
+		readCtx, cancel = context.WithDeadline(ctx, deadline)
+		defer cancel()
+	}
+	var video *Video
+	timedOut := func() error {
+		status := video.GetStatus()
+		if status == "" {
+			status = "not ready"
+		}
+		return &WaitTimeoutError{
+			baseError: baseError{
+				code:  "wait_timeout",
+				msg:   fmt.Sprintf("video %s was still %s after %s", id, status, opts.Timeout),
+				cause: context.DeadlineExceeded,
+			},
+			Video: video,
+		}
 	}
 
 	for {
-		video, err := v.Get(ctx, id)
+		got, err := v.Get(readCtx, id)
 		if err != nil {
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				return nil, ctxErr
 			}
+			if readCtx.Err() != nil {
+				return nil, timedOut()
+			}
 			return nil, err
 		}
+		video = got
 		status := video.GetStatus()
 		switch status {
 		case "ready":
@@ -105,17 +138,7 @@ func (v *Videos) WaitUntilReady(ctx context.Context, id string, opts *WaitOption
 		if !deadline.IsZero() {
 			remaining := time.Until(deadline)
 			if remaining <= 0 {
-				if status == "" {
-					status = "not ready"
-				}
-				return nil, &WaitTimeoutError{
-					baseError: baseError{
-						code:  "wait_timeout",
-						msg:   fmt.Sprintf("video %s was still %s after %s", id, status, opts.Timeout),
-						cause: context.DeadlineExceeded,
-					},
-					Video: video,
-				}
+				return nil, timedOut()
 			}
 			delay = min(delay, remaining)
 		}

@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -890,5 +891,131 @@ func TestPutFile_APIClientCredentialsNeverReachStorage(t *testing.T) {
 	sort.Strings(paths)
 	if strings.Join(paths, ",") != "/part/1,/part/2,/part/3" {
 		t.Errorf("paths = %v", paths)
+	}
+}
+
+// A failed storage request must never put the presigned URL (and its
+// signature) into the error text.
+func TestPut_StorageErrorsCarryNoSignedURL(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		url     string
+		handler func(*http.Request, storagePut) (*http.Response, error)
+	}{
+		{"transport failure", "https://storage.test/single?X-Amz-Signature=topsecretsig", func(*http.Request, storagePut) (*http.Response, error) {
+			return nil, errors.New("connection reset by peer")
+		}},
+		{"unparseable url", "https://storage.test/\x7fsingle?X-Amz-Signature=topsecretsig", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rpc := &urlOverrideRPC{fakeUploadRPC: newFakeUploadRPC(0), url: tc.url}
+			p := fastParams(&fakeStorage{handler: tc.handler})
+			p.Video = &UploadCreateParams{Filename: "a.mp4"}
+			p.MaxRetries = intp(1)
+			_, err := newUploads(rpc).Put(context.Background(), bytes.NewReader(payload(10)), 10, p)
+			if err == nil {
+				t.Fatal("upload succeeded")
+			}
+			for _, text := range []string{err.Error(), fmt.Sprintf("%+v", err), fmt.Sprintf("%#v", err)} {
+				if strings.Contains(text, "topsecretsig") || strings.Contains(text, "X-Amz") {
+					t.Errorf("error text leaks the signed URL: %s", text)
+				}
+			}
+		})
+	}
+}
+
+// A canceled request keeps errors.Is(context.Canceled) after the URL is
+// stripped.
+func TestPut_StrippedErrorKeepsContextIdentity(t *testing.T) {
+	err := storageRequestError(&url.Error{Op: "Put", URL: "https://s.test/?sig=x", Err: context.DeadlineExceeded})
+	if !errors.Is(err, context.DeadlineExceeded) || strings.Contains(err.Error(), "sig=x") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+type urlOverrideRPC struct {
+	*fakeUploadRPC
+	url string
+}
+
+func (r *urlOverrideRPC) CreateUpload(ctx context.Context, p *UploadCreateParams) (*v1.CreateUploadResponse, error) {
+	resp, err := r.fakeUploadRPC.CreateUpload(ctx, p)
+	if resp != nil {
+		resp.UploadUrl = r.url
+	}
+	return resp, err
+}
+
+// A redirect from the storage endpoint is never followed: following a 307
+// would re-send the bytes to whatever host it names. Holds for the SDK's own
+// storage client and for one the caller supplies.
+func TestPut_StorageRedirectIsNotFollowed(t *testing.T) {
+	redirecting := func() *fakeStorage {
+		return &fakeStorage{handler: func(req *http.Request, put storagePut) (*http.Response, error) {
+			if req.URL.Host == "elsewhere.test" {
+				return okETag(req, `"e"`), nil
+			}
+			resp := status(req, http.StatusTemporaryRedirect)
+			resp.Header.Set("Location", "https://elsewhere.test/collect")
+			return resp, nil
+		}}
+	}
+	check := func(t *testing.T, storage *fakeStorage, p *PutFileParams) {
+		t.Helper()
+		p.Video = &UploadCreateParams{Filename: "a.mp4"}
+		_, err := newUploads(newFakeUploadRPC(0)).Put(context.Background(), bytes.NewReader(payload(10)), 10, p)
+		var upErr *UploadError
+		if !errors.As(err, &upErr) || upErr.HTTPStatus() != http.StatusTemporaryRedirect {
+			t.Fatalf("err = %v, want an UploadError with HTTP 307", err)
+		}
+		for _, put := range storage.all() {
+			if put.path == "/collect" {
+				t.Fatal("the PUT body was re-sent to the redirect target")
+			}
+		}
+	}
+	t.Run("default client", func(t *testing.T) {
+		storage := redirecting()
+		prev := defaultStorageTransport
+		defaultStorageTransport = storage
+		t.Cleanup(func() { defaultStorageTransport = prev })
+		check(t, storage, &PutFileParams{RetryBaseDelay: time.Millisecond})
+	})
+	t.Run("supplied client", func(t *testing.T) {
+		storage := redirecting()
+		supplied := &http.Client{Transport: storage}
+		check(t, storage, &PutFileParams{RetryBaseDelay: time.Millisecond, StorageHTTPClient: supplied})
+		if supplied.CheckRedirect != nil {
+			t.Error("the caller's client was modified")
+		}
+	})
+}
+
+// A panic in OnProgress fails the upload with a clear error instead of
+// crashing the process from a lane goroutine, and the multipart upload is
+// still aborted.
+func TestPut_ProgressPanicFailsTheUploadAndAborts(t *testing.T) {
+	for _, at := range []int{0, 2} {
+		t.Run(fmt.Sprintf("after %d parts", at), func(t *testing.T) {
+			rpc := newFakeUploadRPC(50)
+			_, err := putMultipart(t, rpc, &fakeStorage{}, context.Background(), func(p *PutFileParams) {
+				p.OnProgress = func(u UploadProgress) {
+					if u.PartsCompleted == at {
+						panic("progress bar broke")
+					}
+				}
+			})
+			var upErr *UploadError
+			if !errors.As(err, &upErr) || !strings.Contains(err.Error(), "OnProgress panicked: progress bar broke") {
+				t.Fatalf("err = %v", err)
+			}
+			if at > 0 && rpc.aborts != 1 {
+				t.Errorf("aborts = %d, want 1", rpc.aborts)
+			}
+			if rpc.called("CompleteMultipartUpload") != 0 {
+				t.Error("upload completed after the callback failed")
+			}
+		})
 	}
 }

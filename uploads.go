@@ -8,6 +8,7 @@ import (
 	"io"
 	"math/rand"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -103,7 +104,8 @@ type PutFileParams struct {
 	// pricing page.
 	Video *UploadCreateParams
 
-	// PartSize is the bytes per part. It is raised to at least 5 MiB, and
+	// PartSize is the bytes per part; up to Concurrency parts are held in
+	// memory at once. It is raised to at least 5 MiB, and
 	// further if 10,000 parts would not cover the file. 0 means 25 MiB. A
 	// file that fits in one part is sent as a single PUT.
 	PartSize int64
@@ -122,13 +124,16 @@ type PutFileParams struct {
 
 	// OnProgress, when set, is called with an [UploadProgress] before the
 	// first part and after each part lands. Calls never overlap, but may come
-	// from different goroutines.
+	// from different goroutines. A panic in it fails the upload with an
+	// *UploadError (a multipart upload is aborted) instead of crashing the
+	// process.
 	OnProgress func(UploadProgress)
 
 	// StorageHTTPClient sends the presigned storage PUTs. nil means a plain
 	// client of the SDK's own. The client given to WithHTTPClient is never
 	// used for storage, so credentials it adds to requests cannot reach the
-	// storage host. A client set here must not add any either.
+	// storage host. A client set here must not add any either. Redirects
+	// are never followed, whatever the client's own CheckRedirect says.
 	StorageHTTPClient *http.Client
 }
 
@@ -151,6 +156,19 @@ type uploadRPC interface {
 // single PUT; anything larger uses a multipart upload with several parts in
 // flight, per-part retries with jittered backoff, re-signing of an expired
 // part URL, and a server-side abort if the upload cannot finish.
+//
+// Memory: each part is held in memory while it is sent, so a multipart upload
+// uses about Concurrency × PartSize (4 × 25 MiB = 100 MiB by default), and a
+// single PUT reads the whole file (at most PartSize) into memory.
+//
+// Retries: a part is tried up to MaxRetries+1 times. Network errors, 5xx, 408
+// and 429 are retried, and a 403 on the multipart path is re-signed and
+// retried; anything else fails the part at once. The wait before retry k
+// (from 0) is RetryBaseDelay × 2^k, scaled by a random 0.5 to 1, capped at
+// 10 s; a Retry-After header from the storage endpoint is not honoured. Each
+// attempt is bounded by PartTimeout, so with the defaults one part gives up
+// after at most 5 × 5 min plus about 7.5 s of backoff. Cancel ctx for a
+// tighter bound on the whole upload.
 type Uploads struct {
 	rpc uploadRPC
 }
@@ -400,18 +418,18 @@ func (p *partURLs) invalidate(n int) {
 func (p *partURLs) cached(n int) (string, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	url, ok := p.cache[n]
-	return url, ok
+	u, ok := p.cache[n]
+	return u, ok
 }
 
 func (p *partURLs) get(ctx context.Context, n int) (string, error) {
-	if url, ok := p.cached(n); ok {
-		return url, nil
+	if u, ok := p.cached(n); ok {
+		return u, nil
 	}
 	p.fetchMu.Lock()
 	defer p.fetchMu.Unlock()
-	if url, ok := p.cached(n); ok {
-		return url, nil
+	if u, ok := p.cached(n); ok {
+		return u, nil
 	}
 	p.mu.Lock()
 	var window []int32
@@ -426,8 +444,8 @@ func (p *partURLs) get(ctx context.Context, n int) (string, error) {
 		return "", err
 	}
 	p.seed(parts)
-	if url, ok := p.cached(n); ok {
-		return url, nil
+	if u, ok := p.cached(n); ok {
+		return u, nil
 	}
 	return "", newUploadError(0, nil, "no presigned URL returned for part %d", n)
 }
@@ -461,7 +479,9 @@ func (u *Uploads) put(ctx context.Context, src *uploadSource, filename string, p
 	partSize := CalculatePartSize(total, p.PartSize)
 	totalParts := CalculateTotalParts(total, partSize)
 	report := progressReporter(p.OnProgress, total, totalParts)
-	report(0, 0)
+	if err := report(0, 0); err != nil {
+		return nil, err
+	}
 
 	meta := &UploadCreateParams{}
 	if p.Video != nil {
@@ -488,14 +508,16 @@ func (u *Uploads) put(ctx context.Context, src *uploadSource, filename string, p
 	if policy.timeout == 0 {
 		policy.timeout = DefaultUploadPartTimeout
 	}
+	// A presigned URL answers itself: never follow a redirect, which would
+	// re-send the bytes to whatever host it names. A caller's client is
+	// shallow-copied so their own CheckRedirect is left alone.
 	if policy.storage == nil {
-		policy.storage = &http.Client{
-			Transport: defaultStorageTransport,
-			// A presigned URL answers itself; never follow a redirect to
-			// another host with the bytes.
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		}
+		policy.storage = &http.Client{Transport: defaultStorageTransport}
+	} else {
+		c := *policy.storage
+		policy.storage = &c
 	}
+	policy.storage.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
 	if totalParts == 1 {
 		return u.single(ctx, src, meta, policy, report)
@@ -507,7 +529,7 @@ func (u *Uploads) put(ctx context.Context, src *uploadSource, filename string, p
 	return u.multipart(ctx, src, meta, partSize, totalParts, concurrency, policy, report)
 }
 
-func (u *Uploads) single(ctx context.Context, src *uploadSource, meta *UploadCreateParams, policy retryPolicy, report func(int64, int)) (*Video, error) {
+func (u *Uploads) single(ctx context.Context, src *uploadSource, meta *UploadCreateParams, policy retryPolicy, report func(int64, int) error) (*Video, error) {
 	body, err := src.readAll()
 	if err != nil {
 		return nil, err
@@ -520,11 +542,13 @@ func (u *Uploads) single(ctx context.Context, src *uploadSource, meta *UploadCre
 	if videoID == "" {
 		return nil, newUploadError(0, nil, "CreateUpload returned no video")
 	}
-	url := created.GetUploadUrl()
-	if _, err := attemptPart(ctx, 1, func(context.Context) (string, error) { return url, nil }, nil, body, meta.ContentType, policy); err != nil {
+	uploadURL := created.GetUploadUrl()
+	if _, err := attemptPart(ctx, 1, func(context.Context) (string, error) { return uploadURL, nil }, nil, body, meta.ContentType, policy); err != nil {
 		return nil, canceledOr(ctx, err)
 	}
-	report(src.total, 1)
+	if err := report(src.total, 1); err != nil {
+		return nil, err
+	}
 	video, err := u.rpc.CompleteUpload(ctx, &UploadCompleteParams{Id: videoID})
 	if err != nil {
 		return nil, err
@@ -535,7 +559,7 @@ func (u *Uploads) single(ctx context.Context, src *uploadSource, meta *UploadCre
 	return video, nil
 }
 
-func (u *Uploads) multipart(ctx context.Context, src *uploadSource, meta *UploadCreateParams, partSize int64, totalParts, concurrency int, policy retryPolicy, report func(int64, int)) (*Video, error) {
+func (u *Uploads) multipart(ctx context.Context, src *uploadSource, meta *UploadCreateParams, partSize int64, totalParts, concurrency int, policy retryPolicy, report func(int64, int) error) (*Video, error) {
 	req := &MultipartCreateParams{}
 	copySharedFields(req, meta)
 	req.TotalParts = int32(totalParts)
@@ -565,7 +589,7 @@ func (u *Uploads) multipart(ctx context.Context, src *uploadSource, meta *Upload
 	return video, nil
 }
 
-func (u *Uploads) uploadAndComplete(ctx context.Context, src *uploadSource, started *v1.CreateMultipartUploadResponse, contentType string, partSize int64, totalParts, concurrency int, policy retryPolicy, report func(int64, int)) (*Video, error) {
+func (u *Uploads) uploadAndComplete(ctx context.Context, src *uploadSource, started *v1.CreateMultipartUploadResponse, contentType string, partSize int64, totalParts, concurrency int, policy retryPolicy, report func(int64, int) error) (*Video, error) {
 	videoID, uploadID := started.GetVideo().GetId(), started.GetUploadId()
 	urls := newPartURLs(totalParts, func(ctx context.Context, numbers []int32) ([]*UploadPart, error) {
 		resp, err := u.rpc.GetUploadPartURLs(ctx, &MultipartPartURLsParams{Id: videoID, UploadId: uploadID, PartNumbers: numbers})
@@ -618,8 +642,12 @@ func (u *Uploads) uploadAndComplete(ctx context.Context, src *uploadSource, star
 			stateMu.Lock()
 			etags[n] = etag
 			uploaded += int64(len(body))
-			report(uploaded, len(etags))
+			err = report(uploaded, len(etags))
 			stateMu.Unlock()
+			if err != nil {
+				fail(err)
+				return
+			}
 		}
 	}
 
@@ -674,13 +702,13 @@ func canceledOr(ctx context.Context, err error) error {
 // attemptPart PUTs one part (or the whole file) with retries and returns its
 // ETag. invalidate is what makes a 403 retryable: it is passed on the
 // multipart path, where the URL can be re-signed, and nil for the single PUT.
-func attemptPart(ctx context.Context, partNumber int, url func(context.Context) (string, error), invalidate func(), body []byte, contentType string, policy retryPolicy) (string, error) {
+func attemptPart(ctx context.Context, partNumber int, partURL func(context.Context) (string, error), invalidate func(), body []byte, contentType string, policy retryPolicy) (string, error) {
 	var last error
 	for attempt := 0; attempt <= policy.maxRetries; attempt++ {
 		if err := ctx.Err(); err != nil {
 			return "", err
 		}
-		target, err := url(ctx)
+		target, err := partURL(ctx)
 		if err != nil {
 			// An API refusal; the client already retried it.
 			return "", err
@@ -726,17 +754,18 @@ func attemptPart(ctx context.Context, partNumber int, url func(context.Context) 
 
 // putBytes PUTs one body to a presigned URL and returns the ETag with its
 // quotes stripped.
-func putBytes(ctx context.Context, policy retryPolicy, url string, body []byte, contentType string) (string, error) {
+func putBytes(ctx context.Context, policy retryPolicy, target string, body []byte, contentType string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, policy.timeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut, url, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, target, bytes.NewReader(body))
 	if err != nil {
+		err = storageRequestError(err)
 		return "", newUploadError(0, err, "invalid presigned URL: %v", err)
 	}
 	req.Header.Set("Content-Type", contentType)
 	resp, err := policy.storage.Do(req)
 	if err != nil {
-		return "", err
+		return "", storageRequestError(err)
 	}
 	defer resp.Body.Close()
 	// Drain (bounded) so the connection can be reused.
@@ -759,11 +788,18 @@ func putBytes(ctx context.Context, policy retryPolicy, url string, body []byte, 
 	return strings.ReplaceAll(etag, `"`, ""), nil
 }
 
-func progressReporter(onProgress func(UploadProgress), total int64, totalParts int) func(int64, int) {
+// progressReporter wraps OnProgress so a panic in it becomes an error that
+// fails the upload, rather than crashing the process from a lane goroutine.
+func progressReporter(onProgress func(UploadProgress), total int64, totalParts int) func(int64, int) error {
 	if onProgress == nil {
-		return func(int64, int) {}
+		return func(int64, int) error { return nil }
 	}
-	return func(uploaded int64, parts int) {
+	return func(uploaded int64, parts int) (err error) {
+		defer func() {
+			if r := recover(); r != nil {
+				err = newUploadError(0, nil, "OnProgress panicked: %v", r)
+			}
+		}()
 		onProgress(UploadProgress{
 			UploadedBytes:  uploaded,
 			TotalBytes:     total,
@@ -771,6 +807,7 @@ func progressReporter(onProgress func(UploadProgress), total int64, totalParts i
 			TotalParts:     totalParts,
 			Percent:        int((uploaded*100 + total/2) / total),
 		})
+		return nil
 	}
 }
 
@@ -803,4 +840,18 @@ func sameFieldShape(a, b protoreflect.FieldDescriptor) bool {
 		return false
 	}
 	return true
+}
+
+// storageRequestError strips the *url.Error wrapper net/http puts around a
+// failed request, whose text carries the full presigned URL (signature
+// included). What is left keeps its identity, so errors.Is still finds
+// context.Canceled or context.DeadlineExceeded.
+func storageRequestError(err error) error {
+	for {
+		var urlErr *url.Error
+		if !errors.As(err, &urlErr) || urlErr.Err == nil {
+			return err
+		}
+		err = urlErr.Err
+	}
 }

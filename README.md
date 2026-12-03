@@ -135,6 +135,14 @@ log.Println(ready.GetPlaybackUrl())
   `MaxRetries` (per part, default 4; a pointer, so `0` can disable retries),
   `RetryBaseDelay` (default 500 ms) and `PartTimeout` (default 5 min).
   Negative values are refused before anything is sent.
+- Memory: each part in flight is held in memory, so a multipart upload uses
+  about `Concurrency × PartSize` (100 MiB with the defaults); a single PUT
+  reads the whole file (at most `PartSize`) into memory.
+- Retries: each part gets `MaxRetries + 1` attempts, each bounded by
+  `PartTimeout`, with a wait of `RetryBaseDelay × 2^k` (scaled by a random 0.5
+  to 1, capped at 10 s) before retry `k`. With the defaults one part gives up
+  after at most about 25 minutes. A `Retry-After` header from the storage
+  endpoint is not honoured.
 - Cancel `ctx` to stop: PUTs in flight and retry waits end at once, and the
   multipart upload is still aborted. The error is an `*UploadError` that
   unwraps to `context.Canceled`.
@@ -143,8 +151,11 @@ log.Println(ready.GetPlaybackUrl())
 - Storage PUTs go through a plain HTTP client of the SDK's own, never the one
   passed to `WithHTTPClient`, so nothing that client adds to requests (an
   `Authorization` header, cookies) reaches the storage host. Set
-  `PutFileParams.StorageHTTPClient` to use a proxy.
-- `WaitUntilReady` polls every 2 s (`PollInterval`). It returns
+  `PutFileParams.StorageHTTPClient` to use a proxy. Redirects from the
+  storage endpoint are never followed, whichever client sends the PUT, and
+  errors never include the presigned URL.
+- `WaitUntilReady` polls every 2 s (`PollInterval`, at least 500 ms), and no
+  single read runs past `Timeout`. It returns
   `*VideoFailedError` for `error` (the message carries the video's
   `error_message`), `archived` or `deleted`, and `*WaitTimeoutError` (which
   `errors.Is` `context.DeadlineExceeded`) when `Timeout` passes. `Timeout: 0`

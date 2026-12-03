@@ -103,3 +103,127 @@ func TestJobs_Create_NilParams(t *testing.T) {
 		t.Error("Create(nil) should not set a clip")
 	}
 }
+
+// fakeJobListClient answers List from a cursor-keyed table of pages and
+// records the cursor every request carried.
+type fakeJobListClient struct {
+	transcodelyv1connect.JobServiceClient
+
+	pages      map[string]*v1.ListJobsResponse
+	gotCursors []string
+	gotLimits  []int32
+}
+
+func (f *fakeJobListClient) List(_ context.Context, req *connect.Request[v1.ListJobsRequest]) (*connect.Response[v1.ListJobsResponse], error) {
+	cursor := req.Msg.GetPagination().GetCursor()
+	f.gotCursors = append(f.gotCursors, cursor)
+	f.gotLimits = append(f.gotLimits, req.Msg.GetPagination().GetLimit())
+	page, ok := f.pages[cursor]
+	if !ok {
+		return connect.NewResponse(&v1.ListJobsResponse{}), nil
+	}
+	return connect.NewResponse(page), nil
+}
+
+func jobPage(next string, ids ...string) *v1.ListJobsResponse {
+	resp := &v1.ListJobsResponse{Pagination: &PaginationResponse{NextCursor: next}}
+	for _, id := range ids {
+		resp.Jobs = append(resp.Jobs, &v1.Job{Id: id})
+	}
+	return resp
+}
+
+// A caller-supplied starting cursor is sent on the first request, and every
+// later request carries the server's opaque next_cursor verbatim. Iteration
+// stops on an empty next_cursor (transcodely-go #92).
+func TestJobs_List_HonoursCallerCursorThenServerCursor(t *testing.T) {
+	fake := &fakeJobListClient{pages: map[string]*v1.ListJobsResponse{
+		"saved_cursor":    jobPage("opaque:Zm9vYmFy", "job_3", "job_4"),
+		"opaque:Zm9vYmFy": jobPage("", "job_5"),
+	}}
+	j := newJobs(fake, fake, &config{})
+
+	it := j.List(context.Background(), &JobListParams{
+		Pagination: &PaginationRequest{Cursor: "saved_cursor", Limit: 2},
+	})
+	var got []string
+	for it.Next() {
+		got = append(got, it.Current().GetId())
+	}
+	if err := it.Err(); err != nil {
+		t.Fatalf("List() error = %v", err)
+	}
+	if want := []string{"job_3", "job_4", "job_5"}; !equalStrings(got, want) {
+		t.Errorf("jobs = %v, want %v", got, want)
+	}
+	if want := []string{"saved_cursor", "opaque:Zm9vYmFy"}; !equalStrings(fake.gotCursors, want) {
+		t.Errorf("request cursors = %v, want %v", fake.gotCursors, want)
+	}
+	for i, l := range fake.gotLimits {
+		if l != 2 {
+			t.Errorf("request %d limit = %d, want 2", i, l)
+		}
+	}
+}
+
+// Without a caller cursor the first request carries none, and the iterator
+// follows next_cursor until the server returns an empty one.
+func TestJobs_List_FollowsNextCursorFromTheStart(t *testing.T) {
+	fake := &fakeJobListClient{pages: map[string]*v1.ListJobsResponse{
+		"":   jobPage("c2", "job_1"),
+		"c2": jobPage("", "job_2"),
+	}}
+	j := newJobs(fake, fake, &config{})
+
+	it := j.List(context.Background(), nil)
+	var got []string
+	for it.Next() {
+		got = append(got, it.Current().GetId())
+	}
+	if err := it.Err(); err != nil {
+		t.Fatalf("List() error = %v", err)
+	}
+	if want := []string{"job_1", "job_2"}; !equalStrings(got, want) {
+		t.Errorf("jobs = %v, want %v", got, want)
+	}
+	if want := []string{"", "c2"}; !equalStrings(fake.gotCursors, want) {
+		t.Errorf("request cursors = %v, want %v", fake.gotCursors, want)
+	}
+}
+
+type fakePresetListClient struct {
+	transcodelyv1connect.PresetServiceClient
+	gotCursors []string
+}
+
+func (f *fakePresetListClient) List(_ context.Context, req *connect.Request[v1.ListPresetsRequest]) (*connect.Response[v1.ListPresetsResponse], error) {
+	f.gotCursors = append(f.gotCursors, req.Msg.GetPagination().GetCursor())
+	if len(f.gotCursors) == 1 {
+		return connect.NewResponse(&v1.ListPresetsResponse{
+			Presets:    []*v1.Preset{{Id: "pst_1"}},
+			Pagination: &PaginationResponse{NextCursor: "next"},
+		}), nil
+	}
+	return connect.NewResponse(&v1.ListPresetsResponse{Presets: []*v1.Preset{{Id: "pst_2"}}}), nil
+}
+
+// The same starting-cursor rule holds for the other cursor-paginated lists.
+func TestPresets_List_HonoursCallerCursor(t *testing.T) {
+	fake := &fakePresetListClient{}
+	it := newPresets(fake).List(context.Background(), &PresetListParams{
+		Pagination: &PaginationRequest{Cursor: "saved"},
+	})
+	n := 0
+	for it.Next() {
+		n++
+	}
+	if err := it.Err(); err != nil {
+		t.Fatalf("List() error = %v", err)
+	}
+	if n != 2 {
+		t.Errorf("presets = %d, want 2", n)
+	}
+	if want := []string{"saved", "next"}; !equalStrings(fake.gotCursors, want) {
+		t.Errorf("request cursors = %v, want %v", fake.gotCursors, want)
+	}
+}

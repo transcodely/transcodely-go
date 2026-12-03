@@ -36,7 +36,11 @@ func (e *Events) List(ctx context.Context, params *EventListParams) *Iter[*Webho
 		if req.Pagination == nil {
 			req.Pagination = &PaginationRequest{}
 		}
-		req.Pagination.Cursor = cursor
+		// The first page keeps a caller-supplied starting cursor; every later
+		// page carries the server's next_cursor verbatim.
+		if cursor != "" {
+			req.Pagination.Cursor = cursor
+		}
 		resp, err := e.client.ListEvents(ctx, connect.NewRequest(req))
 		if err != nil {
 			return nil, "", fromConnectError(err)

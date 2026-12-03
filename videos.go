@@ -123,14 +123,23 @@ func (v *Videos) Get(ctx context.Context, id string) (*Video, error) {
 	return resp.Msg.GetVideo(), nil
 }
 
+// defaultVideoPageSize is the page size Videos.List sends when PageSize is 0.
+const defaultVideoPageSize = 20
+
 // List returns an iterator over videos. The Video service uses page-token
-// pagination (PageSize / PageToken) rather than the cursor model.
+// pagination (PageSize / PageToken) rather than the cursor model. PageSize 0
+// means 20; set PageToken to resume from a saved next_page_token.
 func (v *Videos) List(ctx context.Context, params *VideoListParams) *Iter[*Video] {
 	if params == nil {
 		params = &VideoListParams{}
 	}
 	return newIter(ctx, func(ctx context.Context, cursor string) ([]*Video, string, error) {
 		req := proto.Clone(params).(*VideoListParams)
+		// page_size is validated 1 to 100 and has no server default, so an
+		// unset one would be refused.
+		if req.PageSize == 0 {
+			req.PageSize = defaultVideoPageSize
+		}
 		if cursor != "" {
 			req.PageToken = &cursor
 		}
@@ -239,8 +248,9 @@ func (v *Videos) GetSeoMarkup(ctx context.Context, params *VideoGetSeoMarkupPara
 // video's existing AI captions, without transcribing again, and returns the
 // entry in status pending. It also appears on Video.Insights, and the
 // video.insights.ready or video.insights.failed webhook fires when it
-// finishes. Billed EUR 0.02 per video plus EUR 0.005 per minute of source,
-// charged only when the insights become ready.
+// finishes. Billed EUR 0.05 per video plus EUR 0.005 per minute of source at
+// list price (a custom rate card may differ; see Apps.GetPricing), charged
+// only when the insights become ready.
 //
 // While an entry for the same video and language is pending, the call returns
 // that entry and bills nothing new. Set params.Language when the video has

@@ -36,9 +36,9 @@
 //	    log.Printf("created %s in %s", job.GetId(), job.GetStatus())
 //	}
 //
-// All resources hang off the root [Client]: Jobs, Videos, Presets, Origins,
-// IngestRules, Imports, PlaybackSigningKeys, Apps, APIKeys, Organizations,
-// Memberships, Users, Health, WebhookEndpoints, Events, Billing.
+// All resources hang off the root [Client]: Jobs, Videos, Uploads, Presets,
+// Origins, IngestRules, Imports, PlaybackSigningKeys, Apps, APIKeys,
+// Organizations, Memberships, Users, Health, WebhookEndpoints, Events, Billing.
 //
 // Verify inbound webhook deliveries with the package-level [ConstructEvent].
 // Sign playback tokens on your own server with the package-level
@@ -76,6 +76,11 @@ type Client struct {
 	Videos  *Videos
 	Presets *Presets
 	Origins *Origins
+
+	// Uploads pushes a local file or a reader to hosting in one call:
+	// single or multipart PUT, retries, progress and abort included. See
+	// [Uploads].
+	Uploads *Uploads
 
 	// IngestRules turns objects landing in a watched bucket into jobs, with
 	// no server of yours in the path. See [IngestRules].
@@ -142,6 +147,7 @@ func New(apiKey string, opts ...Option) (*Client, error) {
 	c.Videos = newVideos(transcodelyv1connect.NewVideoServiceClient(cfg.httpClient, cfg.baseURL, unaryOpts...),
 		transcodelyv1connect.NewVideoServiceClient(cfg.httpClient, cfg.baseURL, streamOpts...),
 		cfg)
+	c.Uploads = newUploads(c.Videos)
 	c.Presets = newPresets(transcodelyv1connect.NewPresetServiceClient(cfg.httpClient, cfg.baseURL, unaryOpts...))
 	c.Origins = newOrigins(transcodelyv1connect.NewOriginServiceClient(cfg.httpClient, cfg.baseURL, unaryOpts...))
 	c.IngestRules = newIngestRules(transcodelyv1connect.NewIngestRuleServiceClient(cfg.httpClient, cfg.baseURL, unaryOpts...))

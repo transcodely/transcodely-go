@@ -23,8 +23,13 @@ func newJobs(c, stream transcodelyv1connect.JobServiceClient, cfg *config) *Jobs
 	return &Jobs{client: c, streamClient: stream, cfg: cfg}
 }
 
-// Create submits a new transcoding job. If params.IdempotencyKey is empty, the
-// SDK auto-generates one so retried calls are server-side deduped.
+// Create submits a new transcoding job. params is sent as given: the SDK never
+// fills params.IdempotencyKey. Instead, unless WithAutoIdempotency(false) is
+// set, every call carries a generated Idempotency-Key header, and the SDK's
+// automatic retries of that call reuse it, so a retry after a lost response
+// does not create a second job. Set params.IdempotencyKey yourself to dedupe
+// across separate calls (for example after a process restart); the API checks
+// it independently of the header.
 func (j *Jobs) Create(ctx context.Context, params *JobCreateParams) (*Job, error) {
 	if params == nil {
 		params = &JobCreateParams{}
@@ -45,8 +50,10 @@ func (j *Jobs) Get(ctx context.Context, id string) (*Job, error) {
 	return resp.Msg.GetJob(), nil
 }
 
-// List returns an auto-paging iterator over jobs. Mutate params.Pagination to
-// override the page size or starting cursor.
+// List returns an auto-paging iterator over jobs. Set params.Pagination to
+// choose the page size or a starting cursor (a next_cursor saved from an
+// earlier listing); after the first page the iterator follows the server's
+// next_cursor and stops when it is empty.
 func (j *Jobs) List(ctx context.Context, params *JobListParams) *Iter[*Job] {
 	if params == nil {
 		params = &JobListParams{}
@@ -63,7 +70,11 @@ func (j *Jobs) List(ctx context.Context, params *JobListParams) *Iter[*Job] {
 		if limit > 0 {
 			req.Pagination.Limit = limit
 		}
-		req.Pagination.Cursor = cursor
+		// The first page keeps a caller-supplied starting cursor; every later
+		// page carries the server's next_cursor verbatim.
+		if cursor != "" {
+			req.Pagination.Cursor = cursor
+		}
 		resp, err := j.client.List(ctx, connect.NewRequest(req))
 		if err != nil {
 			return nil, "", fromConnectError(err)

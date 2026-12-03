@@ -94,7 +94,11 @@ func (i *Imports) List(ctx context.Context, params *ImportListParams) *Iter[*Imp
 		if req.Pagination == nil {
 			req.Pagination = &PaginationRequest{}
 		}
-		req.Pagination.Cursor = cursor
+		// The first page keeps a caller-supplied starting cursor; every later
+		// page carries the server's next_cursor verbatim.
+		if cursor != "" {
+			req.Pagination.Cursor = cursor
+		}
 		resp, err := i.client.List(ctx, connect.NewRequest(req))
 		if err != nil {
 			return nil, "", fromConnectError(err)
@@ -180,7 +184,11 @@ func (i *Imports) ListItems(ctx context.Context, params *ImportItemListParams) *
 		if req.Pagination == nil {
 			req.Pagination = &PaginationRequest{}
 		}
-		req.Pagination.Cursor = cursor
+		// The first page keeps a caller-supplied starting cursor; every later
+		// page carries the server's next_cursor verbatim.
+		if cursor != "" {
+			req.Pagination.Cursor = cursor
+		}
 		resp, err := i.client.ListItems(ctx, connect.NewRequest(req))
 		if err != nil {
 			return nil, "", fromConnectError(err)

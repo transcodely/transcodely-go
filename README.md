@@ -60,7 +60,7 @@ func main() {
 The SDK mirrors Stripe's Go conventions:
 
 - **Functional options** on `transcodely.New` — `WithBaseURL`, `WithHTTPClient`, `WithMaxRetries`, `WithUserAgent`, `WithAPIVersion`, `WithAutoIdempotency`.
-- **Resource namespaces** off the root client: `client.Jobs`, `client.Videos`, `client.Presets`, `client.Origins`, `client.IngestRules`, `client.Imports`, `client.PlaybackSigningKeys`, `client.Apps`, `client.APIKeys`, `client.Organizations`, `client.Memberships`, `client.Users`, `client.Health`, `client.WebhookEndpoints`, `client.Events`, `client.Billing`.
+- **Resource namespaces** off the root client: `client.Jobs`, `client.Videos`, `client.Uploads`, `client.Presets`, `client.Origins`, `client.IngestRules`, `client.Imports`, `client.PlaybackSigningKeys`, `client.Apps`, `client.APIKeys`, `client.Organizations`, `client.Memberships`, `client.Users`, `client.Health`, `client.WebhookEndpoints`, `client.Events`, `client.Billing`.
 - **Typed errors** via `errors.As`. Concrete types implement the
   [`Error`](https://pkg.go.dev/github.com/transcodely/transcodely-go#Error) interface
   and expose `ErrorCode()` and `RequestID()`. Switch on `*NotFoundError`,
@@ -93,6 +93,62 @@ if err := stream.Err(); err != nil {
     log.Fatal(err)
 }
 ```
+
+## Upload a file
+
+`client.Uploads.PutFile` uploads a local file to hosting in one call and
+returns the hosted video, already `processing`. A file that fits in one part
+(25 MiB by default) goes up as a single PUT; anything larger uses a multipart
+upload with four parts in flight, each retried with jittered backoff (network
+errors, 5xx, 408 and 429; an expired part URL is re-signed and retried). If the
+upload cannot finish, it is aborted server-side once every part in flight has
+settled.
+
+```go
+video, err := client.Uploads.PutFile(ctx, "./talk.mp4", &transcodely.PutFileParams{
+    // Any create field: Title, Tags, Visibility, Preset, AutoCaptions, ...
+    Video: &transcodely.UploadCreateParams{Title: proto.String("Conference talk")},
+    OnProgress: func(p transcodely.UploadProgress) {
+        fmt.Printf("\r%d%%", p.Percent)
+    },
+})
+if err != nil {
+    log.Fatal(err)
+}
+
+ready, err := client.Videos.WaitUntilReady(ctx, video.GetId(),
+    &transcodely.WaitOptions{Timeout: 30 * time.Minute})
+var failed *transcodely.VideoFailedError
+switch {
+case errors.As(err, &failed):
+    log.Fatalf("video ended %s: %v", failed.Status, err)
+case err != nil:
+    log.Fatal(err) // *WaitTimeoutError, ctx.Err(), or the read's own error
+}
+log.Println(ready.GetPlaybackUrl())
+```
+
+- `client.Uploads.Put(ctx, r, size, params)` uploads from any `io.Reader`;
+  set `params.Video.Filename`. Reading more or fewer than `size` bytes fails
+  the upload.
+- Tune with `PartSize` (at least 5 MiB), `Concurrency` (default 4),
+  `MaxRetries` (per part, default 4; a pointer, so `0` can disable retries),
+  `RetryBaseDelay` (default 500 ms) and `PartTimeout` (default 5 min).
+  Negative values are refused before anything is sent.
+- Cancel `ctx` to stop: PUTs in flight and retry waits end at once, and the
+  multipart upload is still aborted. The error is an `*UploadError` that
+  unwraps to `context.Canceled`.
+- A transfer failure is an `*UploadError` (`HTTPStatus()` is the storage
+  endpoint's answer, when it gave one). API refusals keep their own types.
+- Storage PUTs go through a plain HTTP client of the SDK's own, never the one
+  passed to `WithHTTPClient`, so nothing that client adds to requests (an
+  `Authorization` header, cookies) reaches the storage host. Set
+  `PutFileParams.StorageHTTPClient` to use a proxy.
+- `WaitUntilReady` polls every 2 s (`PollInterval`). It returns
+  `*VideoFailedError` for `error` (the message carries the video's
+  `error_message`), `archived` or `deleted`, and `*WaitTimeoutError` (which
+  `errors.Is` `context.DeadlineExceeded`) when `Timeout` passes. `Timeout: 0`
+  waits as long as `ctx` allows.
 
 ## Read the output report
 
@@ -368,6 +424,10 @@ if err := iter.Err(); err != nil {
     log.Fatal(err)
 }
 ```
+
+To resume a listing, set `Pagination.Cursor` to a `next_cursor` saved from an
+earlier page; the iterator starts there and then follows the server's cursor
+until it is empty.
 
 ## Typed error handling
 
@@ -873,6 +933,7 @@ See [`examples/`](examples/) for ready-to-run programs:
 - `04_error_handling` — typed error matching
 - `08_transcript_insights` — download a hosted video's transcript and print its insights
 - `09_protected_playback` — sign or mint a playback token for one viewer and read their progress
+- `10_upload_file` — upload a local file with progress and wait until it is ready
 
 ## Generated code
 

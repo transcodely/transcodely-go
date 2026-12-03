@@ -4,6 +4,13 @@ All notable changes to the Transcodely Go SDK will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Breaking changes are allowed on minor bumps until v1.0.0.
 
+## [0.3.27](https://github.com/transcodely/transcodely-go/compare/v0.3.26...v0.3.27) (2026-12-03)
+
+
+### Features
+
+* add Uploads.PutFile and Videos.WaitUntilReady, honour list cursors ([#94](https://github.com/transcodely/transcodely-go/issues/94)) ([620a2dd](https://github.com/transcodely/transcodely-go/commit/620a2dd8f5abb142abbb94f9cd199c92e9ae6b96))
+
 ## [0.3.26](https://github.com/transcodely/transcodely-go/compare/v0.3.25...v0.3.26) (2026-11-29)
 
 

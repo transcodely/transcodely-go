@@ -1217,6 +1217,35 @@ const (
 	ProgressExportStatusExpired     = v1.ProgressExportStatus_PROGRESS_EXPORT_STATUS_EXPIRED
 )
 
+// ---------- Source download, playback series, video list order ----------
+
+type (
+	// VideoGetSourceDownloadUrlResult is a short-lived bearer link to a
+	// hosted video's original source file ([Videos.GetSourceDownloadUrl]).
+	VideoGetSourceDownloadUrlResult = v1.GetSourceDownloadUrlResponse
+	VideoGetPlaybackSeriesParams    = v1.GetPlaybackSeriesRequest
+	VideoGetPlaybackSeriesResult    = v1.GetPlaybackSeriesResponse
+	VideoStatsDay                   = v1.VideoStatsDay
+	VideoStatsTotals                = v1.VideoStatsTotals
+
+	// VideoListOrder is the order [Videos.List] returns videos in
+	// (VideoListParams.OrderBy).
+	VideoListOrder = v1.VideoListOrder
+)
+
+// VideoListOrder values. Unspecified is the same as CreatedAtDesc (newest
+// first). TitleAsc sorts A to Z ignoring case, untitled videos last.
+// DurationDesc puts the longest first, videos with no duration yet last.
+// SizeDesc puts the largest stored renditions first. Ties break on the video
+// id, so paging never skips or repeats a video.
+const (
+	VideoListOrderUnspecified   = v1.VideoListOrder_VIDEO_LIST_ORDER_UNSPECIFIED
+	VideoListOrderCreatedAtDesc = v1.VideoListOrder_VIDEO_LIST_ORDER_CREATED_AT_DESC
+	VideoListOrderTitleAsc      = v1.VideoListOrder_VIDEO_LIST_ORDER_TITLE_ASC
+	VideoListOrderDurationDesc  = v1.VideoListOrder_VIDEO_LIST_ORDER_DURATION_DESC
+	VideoListOrderSizeDesc      = v1.VideoListOrder_VIDEO_LIST_ORDER_SIZE_DESC
+)
+
 // ---------- Video truncation, app limits ----------
 
 type (

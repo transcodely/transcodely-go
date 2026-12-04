@@ -824,6 +824,8 @@ type Origin struct {
 	Gcs *GcsOriginConfig `protobuf:"bytes,9,opt,name=gcs,proto3" json:"gcs,omitempty"`
 	// S3-specific configuration (only set if provider is S3).
 	// Note: credentials are not included in responses for security.
+	// Never set for a managed origin (provider TRANSCODELY): its storage is
+	// the platform's, not configuration you manage.
 	S3 *S3OriginConfig `protobuf:"bytes,10,opt,name=s3,proto3" json:"s3,omitempty"`
 	// HTTP-specific configuration (only set if provider is HTTP).
 	// Note: credentials are not included in responses for security.

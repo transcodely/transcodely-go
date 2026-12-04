@@ -128,6 +128,12 @@ const (
 	// VideoServiceGetProgressExportProcedure is the fully-qualified name of the VideoService's
 	// GetProgressExport RPC.
 	VideoServiceGetProgressExportProcedure = "/transcodely.v1.VideoService/GetProgressExport"
+	// VideoServiceGetSourceDownloadUrlProcedure is the fully-qualified name of the VideoService's
+	// GetSourceDownloadUrl RPC.
+	VideoServiceGetSourceDownloadUrlProcedure = "/transcodely.v1.VideoService/GetSourceDownloadUrl"
+	// VideoServiceGetPlaybackSeriesProcedure is the fully-qualified name of the VideoService's
+	// GetPlaybackSeries RPC.
+	VideoServiceGetPlaybackSeriesProcedure = "/transcodely.v1.VideoService/GetPlaybackSeries"
 )
 
 // VideoServiceClient is a client for the transcodely.v1.VideoService service.
@@ -467,6 +473,32 @@ type VideoServiceClient interface {
 	// One progress export. While it is ready, the response carries a
 	// download link valid for one hour, made fresh on every call.
 	GetProgressExport(context.Context, *connect.Request[v1.GetProgressExportRequest]) (*connect.Response[v1.GetProgressExportResponse], error)
+	// Get a short-lived download link for a hosted video's ORIGINAL source
+	// file, exactly as it was uploaded or ingested, while Transcodely still
+	// stores it. Sources are kept for the app's retention window after the
+	// video is ready (delete_source_after_days, 7 days by default), or for as
+	// long as the video is pinned (source_pinned).
+	//
+	// Refused with failed_precondition when there is no stored source to hand
+	// out: it was deleted by retention (source_deleted_at is set), the video's
+	// source never lived in Transcodely storage (a video created by a job that
+	// read from your own storage), or the upload has not completed. A video of
+	// another app or organization is not_found. Needs the member role or above
+	// in the dashboard; the viewer role is refused.
+	//
+	// The link is a bearer link: anyone holding it can download the file until
+	// expires_at (one hour by default), so do not log or share it. A new link is
+	// made on every call. A browser following it saves the file rather than
+	// playing it, named after the video's title (or its id when untitled) with
+	// the original's extension; the name of the file as uploaded is not kept.
+	// The download itself is not billed.
+	GetSourceDownloadUrl(context.Context, *connect.Request[v1.GetSourceDownloadUrlRequest]) (*connect.Response[v1.GetSourceDownloadUrlResponse], error)
+	// Daily playback totals for an app, or for every app of the organization:
+	// plays, approximate watch time and unique viewers per UTC day, over a
+	// window of at most 90 days. The same rollup GetStats and ListTopVideos
+	// read, so the numbers agree with them, and it lags real time by up to an
+	// hour in the same way. Needs the member role or above in the dashboard.
+	GetPlaybackSeries(context.Context, *connect.Request[v1.GetPlaybackSeriesRequest]) (*connect.Response[v1.GetPlaybackSeriesResponse], error)
 }
 
 // NewVideoServiceClient constructs a client for the transcodely.v1.VideoService service. By
@@ -678,6 +710,18 @@ func NewVideoServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(videoServiceMethods.ByName("GetProgressExport")),
 			connect.WithClientOptions(opts...),
 		),
+		getSourceDownloadUrl: connect.NewClient[v1.GetSourceDownloadUrlRequest, v1.GetSourceDownloadUrlResponse](
+			httpClient,
+			baseURL+VideoServiceGetSourceDownloadUrlProcedure,
+			connect.WithSchema(videoServiceMethods.ByName("GetSourceDownloadUrl")),
+			connect.WithClientOptions(opts...),
+		),
+		getPlaybackSeries: connect.NewClient[v1.GetPlaybackSeriesRequest, v1.GetPlaybackSeriesResponse](
+			httpClient,
+			baseURL+VideoServiceGetPlaybackSeriesProcedure,
+			connect.WithSchema(videoServiceMethods.ByName("GetPlaybackSeries")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -716,6 +760,8 @@ type videoServiceClient struct {
 	summarizeViewerProgress *connect.Client[v1.SummarizeViewerProgressRequest, v1.SummarizeViewerProgressResponse]
 	createProgressExport    *connect.Client[v1.CreateProgressExportRequest, v1.CreateProgressExportResponse]
 	getProgressExport       *connect.Client[v1.GetProgressExportRequest, v1.GetProgressExportResponse]
+	getSourceDownloadUrl    *connect.Client[v1.GetSourceDownloadUrlRequest, v1.GetSourceDownloadUrlResponse]
+	getPlaybackSeries       *connect.Client[v1.GetPlaybackSeriesRequest, v1.GetPlaybackSeriesResponse]
 }
 
 // CreateUpload calls transcodely.v1.VideoService.CreateUpload.
@@ -881,6 +927,16 @@ func (c *videoServiceClient) CreateProgressExport(ctx context.Context, req *conn
 // GetProgressExport calls transcodely.v1.VideoService.GetProgressExport.
 func (c *videoServiceClient) GetProgressExport(ctx context.Context, req *connect.Request[v1.GetProgressExportRequest]) (*connect.Response[v1.GetProgressExportResponse], error) {
 	return c.getProgressExport.CallUnary(ctx, req)
+}
+
+// GetSourceDownloadUrl calls transcodely.v1.VideoService.GetSourceDownloadUrl.
+func (c *videoServiceClient) GetSourceDownloadUrl(ctx context.Context, req *connect.Request[v1.GetSourceDownloadUrlRequest]) (*connect.Response[v1.GetSourceDownloadUrlResponse], error) {
+	return c.getSourceDownloadUrl.CallUnary(ctx, req)
+}
+
+// GetPlaybackSeries calls transcodely.v1.VideoService.GetPlaybackSeries.
+func (c *videoServiceClient) GetPlaybackSeries(ctx context.Context, req *connect.Request[v1.GetPlaybackSeriesRequest]) (*connect.Response[v1.GetPlaybackSeriesResponse], error) {
+	return c.getPlaybackSeries.CallUnary(ctx, req)
 }
 
 // VideoServiceHandler is an implementation of the transcodely.v1.VideoService service.
@@ -1220,6 +1276,32 @@ type VideoServiceHandler interface {
 	// One progress export. While it is ready, the response carries a
 	// download link valid for one hour, made fresh on every call.
 	GetProgressExport(context.Context, *connect.Request[v1.GetProgressExportRequest]) (*connect.Response[v1.GetProgressExportResponse], error)
+	// Get a short-lived download link for a hosted video's ORIGINAL source
+	// file, exactly as it was uploaded or ingested, while Transcodely still
+	// stores it. Sources are kept for the app's retention window after the
+	// video is ready (delete_source_after_days, 7 days by default), or for as
+	// long as the video is pinned (source_pinned).
+	//
+	// Refused with failed_precondition when there is no stored source to hand
+	// out: it was deleted by retention (source_deleted_at is set), the video's
+	// source never lived in Transcodely storage (a video created by a job that
+	// read from your own storage), or the upload has not completed. A video of
+	// another app or organization is not_found. Needs the member role or above
+	// in the dashboard; the viewer role is refused.
+	//
+	// The link is a bearer link: anyone holding it can download the file until
+	// expires_at (one hour by default), so do not log or share it. A new link is
+	// made on every call. A browser following it saves the file rather than
+	// playing it, named after the video's title (or its id when untitled) with
+	// the original's extension; the name of the file as uploaded is not kept.
+	// The download itself is not billed.
+	GetSourceDownloadUrl(context.Context, *connect.Request[v1.GetSourceDownloadUrlRequest]) (*connect.Response[v1.GetSourceDownloadUrlResponse], error)
+	// Daily playback totals for an app, or for every app of the organization:
+	// plays, approximate watch time and unique viewers per UTC day, over a
+	// window of at most 90 days. The same rollup GetStats and ListTopVideos
+	// read, so the numbers agree with them, and it lags real time by up to an
+	// hour in the same way. Needs the member role or above in the dashboard.
+	GetPlaybackSeries(context.Context, *connect.Request[v1.GetPlaybackSeriesRequest]) (*connect.Response[v1.GetPlaybackSeriesResponse], error)
 }
 
 // NewVideoServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -1427,6 +1509,18 @@ func NewVideoServiceHandler(svc VideoServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(videoServiceMethods.ByName("GetProgressExport")),
 		connect.WithHandlerOptions(opts...),
 	)
+	videoServiceGetSourceDownloadUrlHandler := connect.NewUnaryHandler(
+		VideoServiceGetSourceDownloadUrlProcedure,
+		svc.GetSourceDownloadUrl,
+		connect.WithSchema(videoServiceMethods.ByName("GetSourceDownloadUrl")),
+		connect.WithHandlerOptions(opts...),
+	)
+	videoServiceGetPlaybackSeriesHandler := connect.NewUnaryHandler(
+		VideoServiceGetPlaybackSeriesProcedure,
+		svc.GetPlaybackSeries,
+		connect.WithSchema(videoServiceMethods.ByName("GetPlaybackSeries")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/transcodely.v1.VideoService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case VideoServiceCreateUploadProcedure:
@@ -1495,6 +1589,10 @@ func NewVideoServiceHandler(svc VideoServiceHandler, opts ...connect.HandlerOpti
 			videoServiceCreateProgressExportHandler.ServeHTTP(w, r)
 		case VideoServiceGetProgressExportProcedure:
 			videoServiceGetProgressExportHandler.ServeHTTP(w, r)
+		case VideoServiceGetSourceDownloadUrlProcedure:
+			videoServiceGetSourceDownloadUrlHandler.ServeHTTP(w, r)
+		case VideoServiceGetPlaybackSeriesProcedure:
+			videoServiceGetPlaybackSeriesHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1634,4 +1732,12 @@ func (UnimplementedVideoServiceHandler) CreateProgressExport(context.Context, *c
 
 func (UnimplementedVideoServiceHandler) GetProgressExport(context.Context, *connect.Request[v1.GetProgressExportRequest]) (*connect.Response[v1.GetProgressExportResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("transcodely.v1.VideoService.GetProgressExport is not implemented"))
+}
+
+func (UnimplementedVideoServiceHandler) GetSourceDownloadUrl(context.Context, *connect.Request[v1.GetSourceDownloadUrlRequest]) (*connect.Response[v1.GetSourceDownloadUrlResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("transcodely.v1.VideoService.GetSourceDownloadUrl is not implemented"))
+}
+
+func (UnimplementedVideoServiceHandler) GetPlaybackSeries(context.Context, *connect.Request[v1.GetPlaybackSeriesRequest]) (*connect.Response[v1.GetPlaybackSeriesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("transcodely.v1.VideoService.GetPlaybackSeries is not implemented"))
 }

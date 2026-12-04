@@ -27,6 +27,12 @@ const (
 // VP9/libvpx-vp9 encoder options for fine-tuning encoding parameters.
 // All fields are optional - sensible defaults are applied based on quality tier.
 //
+// Applied today: `crf` only (`profile` is not applied either). Every other
+// field is validated (an out-of-range value is refused) but NOT applied: the
+// encode runs Transcodely's own settings for it whatever you send. Where such
+// a field says "Default", that is the encoder library's own default, not a
+// promise of what the encode runs.
+//
 // Key differences from H.264/H.265:
 // - Uses 'speed' (0-8) instead of 'preset'
 // - Uses 'quality' instead of 'tune'
@@ -63,7 +69,8 @@ type VP9Options struct {
 	// Constant Rate Factor (quality-based encoding).
 	// Range: 15-50 (lower = higher quality, larger file)
 	// Note: VP9 uses a different CRF scale than H.264
-	// Default: determined by quality_tier (economy=50, standard=40, premium=30)
+	// Default: determined by quality_tier (economy=38, standard=32, premium=26),
+	// unless content-aware per_title picks the CRF.
 	// Mutually exclusive with bitrate.
 	Crf *int32 `protobuf:"varint,3,opt,name=crf,proto3,oneof" json:"crf,omitempty"`
 	// CPU speed/quality preset (0-8).
@@ -71,7 +78,8 @@ type VP9Options struct {
 	// 4: Balanced (recommended for premium)
 	// 6: Faster encoding (recommended for standard)
 	// 8: Fastest encoding, lower quality (recommended for economy)
-	// Default: determined by quality_tier
+	// Not applied today: each quality tier runs its own speed (economy=4,
+	// standard=2, premium=1).
 	Speed *int32 `protobuf:"varint,4,opt,name=speed,proto3,oneof" json:"speed,omitempty"`
 	// Target bitrate in Kbps (size-based encoding).
 	// Range: 100-150000 (100 Kbps to 150 Mbps)

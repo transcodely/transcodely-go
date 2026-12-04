@@ -116,8 +116,11 @@ type BillingServiceClient interface {
 	// Set or clear the organization's monthly budget.
 	//
 	// Omitting amount_eur clears the budget and turns the alert emails off.
-	// Changing the amount never re-sends an alert step already sent this period;
-	// see Budget.notified_steps.
+	// Changing the amount never sends an alert at the moment of the change: a
+	// step the spend already sits above is skipped silently. It does re-arm the
+	// steps against the new amount, so a step crossed AFTER the change sends
+	// again even if it was sent under the old amount; see
+	// Budget.notified_steps.
 	UpdateBudget(context.Context, *connect.Request[v1.UpdateBudgetRequest]) (*connect.Response[v1.UpdateBudgetResponse], error)
 	// Retrieve the organization's outstanding balance — usage that has been
 	// accrued but not yet billed — together with the threshold it is measured
@@ -319,8 +322,11 @@ type BillingServiceHandler interface {
 	// Set or clear the organization's monthly budget.
 	//
 	// Omitting amount_eur clears the budget and turns the alert emails off.
-	// Changing the amount never re-sends an alert step already sent this period;
-	// see Budget.notified_steps.
+	// Changing the amount never sends an alert at the moment of the change: a
+	// step the spend already sits above is skipped silently. It does re-arm the
+	// steps against the new amount, so a step crossed AFTER the change sends
+	// again even if it was sent under the old amount; see
+	// Budget.notified_steps.
 	UpdateBudget(context.Context, *connect.Request[v1.UpdateBudgetRequest]) (*connect.Response[v1.UpdateBudgetResponse], error)
 	// Retrieve the organization's outstanding balance — usage that has been
 	// accrued but not yet billed — together with the threshold it is measured

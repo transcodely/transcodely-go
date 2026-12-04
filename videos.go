@@ -129,14 +129,23 @@ const defaultVideoPageSize = 20
 // List returns an iterator over videos. The Video service uses page-token
 // pagination (PageSize / PageToken) rather than the cursor model. PageSize 0
 // means 20; set PageToken to resume from a saved next_page_token.
+//
+// Narrow the listing with Query (a case-insensitive substring of the title,
+// description or any tag), Tags (videos carrying every one), and Visibility
+// ("public", "unlisted" or "private"); sort it with OrderBy (one of the
+// VideoListOrder values, newest first when unset). Every page is requested
+// with the same filters and order: a page token is only valid with the ones it
+// was issued for, and the server refuses it with *InvalidRequestError
+// otherwise. A server older than API 5.54 ignores these fields and returns the
+// unfiltered list, newest first.
 func (v *Videos) List(ctx context.Context, params *VideoListParams) *Iter[*Video] {
 	if params == nil {
 		params = &VideoListParams{}
 	}
 	return newIter(ctx, func(ctx context.Context, cursor string) ([]*Video, string, error) {
 		req := proto.Clone(params).(*VideoListParams)
-		// page_size is validated 1 to 100 and has no server default, so an
-		// unset one would be refused.
+		// Current servers treat 0 as the default (20), but older ones
+		// validate page_size 1 to 100 and refuse 0, so send it explicitly.
 		if req.PageSize == 0 {
 			req.PageSize = defaultVideoPageSize
 		}
@@ -220,6 +229,51 @@ func (v *Videos) ListTopVideos(ctx context.Context, params *VideoListTopVideosPa
 		params = &VideoListTopVideosParams{}
 	}
 	resp, err := v.client.ListTopVideos(ctx, connect.NewRequest(params))
+	if err != nil {
+		return nil, fromConnectError(err)
+	}
+	return resp.Msg, nil
+}
+
+// GetPlaybackSeries returns daily playback totals (plays, approximate watch
+// time, unique viewers) for an app, or with a dashboard login and no AppId for
+// every app of the organization, over a window of at most 90 days. StartDate
+// and EndDate are inclusive YYYY-MM-DD UTC days; omitted, the window is the 30
+// days ending today. Daily has one row per day, oldest first, including days
+// with no playback, so it can be charted as is; StartDate and EndDate on the
+// result echo the window actually used. The numbers come from the same hourly
+// rollup as [Videos.GetStats] and [Videos.ListTopVideos], so they agree with
+// them and lag real time by up to an hour.
+func (v *Videos) GetPlaybackSeries(ctx context.Context, params *VideoGetPlaybackSeriesParams) (*VideoGetPlaybackSeriesResult, error) {
+	if params == nil {
+		params = &VideoGetPlaybackSeriesParams{}
+	}
+	resp, err := v.client.GetPlaybackSeries(ctx, connect.NewRequest(params))
+	if err != nil {
+		return nil, fromConnectError(err)
+	}
+	return resp.Msg, nil
+}
+
+// GetSourceDownloadUrl returns a short-lived link to a hosted video's
+// ORIGINAL source file, exactly as it was uploaded or ingested, while
+// Transcodely still stores it: for the app's retention window after the video
+// is ready (7 days by default), or for as long as the video is pinned
+// (SourcePinned).
+//
+// When there is no stored source to hand out, the call fails with
+// *PreconditionError (failed_precondition): retention already deleted
+// it (Video.SourceDeletedAt is set), the video was created by a job that read
+// from your own storage, or the upload has not completed. A video of another
+// app is a *NotFoundError.
+//
+// DownloadUrl is a bearer link valid until ExpiresAt (one hour by default):
+// anyone holding it can download the file, so do not log or share it. A new
+// link is made on every call. A browser following it saves the file, named
+// after the video's title (or its id when untitled) with the original's
+// extension. The download is not billed.
+func (v *Videos) GetSourceDownloadUrl(ctx context.Context, videoID string) (*VideoGetSourceDownloadUrlResult, error) {
+	resp, err := v.client.GetSourceDownloadUrl(ctx, connect.NewRequest(&v1.GetSourceDownloadUrlRequest{VideoId: videoID}))
 	if err != nil {
 		return nil, fromConnectError(err)
 	}

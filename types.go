@@ -1220,10 +1220,8 @@ const (
 // ---------- Source download, playback series, video list order ----------
 
 type (
-	// SourceDownload is a short-lived bearer link to a hosted video's
-	// original source file ([Videos.GetSourceDownloadUrl]).
-	SourceDownload                  = v1.GetSourceDownloadUrlResponse
-	VideoGetSourceDownloadUrlParams = v1.GetSourceDownloadUrlRequest
+	// VideoGetSourceDownloadUrlResult is a short-lived bearer link to a
+	// hosted video's original source file ([Videos.GetSourceDownloadUrl]).
 	VideoGetSourceDownloadUrlResult = v1.GetSourceDownloadUrlResponse
 	VideoGetPlaybackSeriesParams    = v1.GetPlaybackSeriesRequest
 	VideoGetPlaybackSeriesResult    = v1.GetPlaybackSeriesResponse

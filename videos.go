@@ -272,7 +272,7 @@ func (v *Videos) GetPlaybackSeries(ctx context.Context, params *VideoGetPlayback
 // link is made on every call. A browser following it saves the file, named
 // after the video's title (or its id when untitled) with the original's
 // extension. The download is not billed.
-func (v *Videos) GetSourceDownloadUrl(ctx context.Context, videoID string) (*SourceDownload, error) {
+func (v *Videos) GetSourceDownloadUrl(ctx context.Context, videoID string) (*VideoGetSourceDownloadUrlResult, error) {
 	resp, err := v.client.GetSourceDownloadUrl(ctx, connect.NewRequest(&v1.GetSourceDownloadUrlRequest{VideoId: videoID}))
 	if err != nil {
 		return nil, fromConnectError(err)

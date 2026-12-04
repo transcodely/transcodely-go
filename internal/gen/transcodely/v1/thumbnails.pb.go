@@ -180,7 +180,8 @@ type ThumbnailSpec struct {
 	Width *int32 `protobuf:"varint,3,opt,name=width,proto3,oneof" json:"width,omitempty"`
 	// Output height in pixels. If only height is set, width is proportional.
 	Height *int32 `protobuf:"varint,4,opt,name=height,proto3,oneof" json:"height,omitempty"`
-	// JPEG/WebP quality (1-100). Default: 80. Ignored for PNG.
+	// JPEG/WebP quality (1-100). Default: 80. Not allowed with PNG (lossless):
+	// setting it on a PNG thumbnail is refused with `parameter_forbidden`.
 	Quality *int32 `protobuf:"varint,5,opt,name=quality,proto3,oneof" json:"quality,omitempty"`
 	// Timestamp in seconds for single mode. When omitted, the worker
 	// smart-selects a representative non-black frame from the opening of the

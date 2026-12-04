@@ -27,6 +27,12 @@ const (
 // H.264/x264 encoder options for fine-tuning encoding parameters.
 // All fields are optional - sensible defaults are applied based on quality tier.
 //
+// Applied today: `profile` and `crf` only. Every other field is validated (an
+// out-of-range value is refused) but NOT applied: the encode runs
+// Transcodely's own settings for it whatever you send. Where such a field
+// says "Default", that is the encoder library's own default, not a promise
+// of what the encode runs.
+//
 // Restrictions (enforced by semantic validation, not protovalidate):
 // - preset: veryslow and placebo are not allowed (minimal quality gain at extreme cost)
 // - profile: high10/high422/high444 are not allowed (limited playback support)
@@ -38,7 +44,8 @@ type H264Options struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Encoding speed/quality trade-off preset.
 	// Allowed: ultrafast, superfast, veryfast, faster, fast, medium, slow, slower
-	// Default: determined by quality_tier (economy=veryfast, standard=medium, premium=slow)
+	// Not applied today: each quality tier runs its own preset (economy=faster,
+	// standard=medium, premium=slow).
 	Preset *string `protobuf:"bytes,1,opt,name=preset,proto3,oneof" json:"preset,omitempty"`
 	// Content-specific tuning.
 	// Allowed: film, animation, grain, stillimage, fastdecode
@@ -50,11 +57,12 @@ type H264Options struct {
 	Profile *string `protobuf:"bytes,3,opt,name=profile,proto3,oneof" json:"profile,omitempty"`
 	// H.264 level (bitrate/resolution limits).
 	// Allowed: 3.0, 3.1, 4.0, 4.1, 4.2, 5.0, 5.1, 5.2
-	// Default: auto-selected based on resolution and framerate
+	// Not applied today: H.264 encodes run with level 4.1.
 	Level *string `protobuf:"bytes,4,opt,name=level,proto3,oneof" json:"level,omitempty"`
 	// Constant Rate Factor (quality-based encoding).
 	// Range: 15-35 (lower = higher quality, larger file)
-	// Default: determined by quality_tier (economy=26, standard=23, premium=20)
+	// Default: determined by quality_tier (economy=28, standard=23, premium=18),
+	// unless content-aware per_title picks the CRF.
 	// Note: Mutually exclusive with bitrate.
 	Crf *int32 `protobuf:"varint,5,opt,name=crf,proto3,oneof" json:"crf,omitempty"`
 	// Target bitrate in Kbps (size-based encoding).

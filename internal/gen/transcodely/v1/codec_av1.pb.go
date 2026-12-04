@@ -27,6 +27,12 @@ const (
 // AV1/libsvtav1 encoder options for fine-tuning encoding parameters.
 // All fields are optional - sensible defaults are applied based on quality tier.
 //
+// Applied today: `crf` and `film_grain` only. Every other field is validated (an
+// out-of-range value is refused) but NOT applied: the encode runs
+// Transcodely's own settings for it whatever you send. Where such a field
+// says "Default", that is the encoder library's own default, not a promise
+// of what the encode runs.
+//
 // IMPORTANT: AV1 uses NUMERIC values for preset and tune, not strings like H.264/H.265.
 // - preset: 0-13 range, but 0-2 (too slow) and 13 (too fast) are forbidden
 // - tune: 0=VQ (visual quality), 1=PSNR
@@ -50,7 +56,8 @@ type AV1Options struct {
 	// Encoding speed/quality trade-off preset (numeric).
 	// Allowed: 3-12 (lower = slower/better quality, higher = faster/lower quality)
 	// Range: 0-13 at proto level, but 0-2 and 13 are forbidden by semantic validation
-	// Default: determined by quality_tier (economy=10, standard=6, premium=4)
+	// Not applied today: each quality tier runs its own preset (economy=8,
+	// standard=6, premium=4).
 	Preset *int32 `protobuf:"varint,1,opt,name=preset,proto3,oneof" json:"preset,omitempty"`
 	// Optimization target (numeric).
 	// 0: VQ (Visual Quality) - optimizes for perceptual quality
@@ -60,7 +67,8 @@ type AV1Options struct {
 	// Constant Rate Factor (quality-based encoding).
 	// Range: 20-55 (lower = higher quality, larger file)
 	// Range: 0-63 at proto level, but 0-19 and 56-63 are forbidden by semantic validation
-	// Default: determined by quality_tier (economy=45, standard=35, premium=28)
+	// Default: determined by quality_tier (economy=38, standard=32, premium=26),
+	// unless content-aware per_title picks the CRF.
 	// Note: AV1 CRF scale is different from H.264 (higher values for similar quality)
 	// Note: Mutually exclusive with bitrate.
 	Crf *int32 `protobuf:"varint,3,opt,name=crf,proto3,oneof" json:"crf,omitempty"`

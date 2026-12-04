@@ -421,6 +421,60 @@ video, err := client.Videos.Update(ctx, &transcodely.VideoUpdateParams{
 `RetainedSourceGbAvg` and `RetainedSourceCost`. `StorageGbAvg` and
 `StorageCost` cover the deliverables only.
 
+While the source is still stored, `Videos.GetSourceDownloadUrl` returns a
+one-hour link to the original file, exactly as uploaded. It is a bearer link:
+do not log or share it. Once retention has deleted the source the call returns
+`*PreconditionError`.
+
+```go
+dl, err := client.Videos.GetSourceDownloadUrl(ctx, videoID)
+if err != nil {
+    log.Fatal(err)
+}
+log.Printf("%s (until %s)", dl.GetDownloadUrl(), dl.GetExpiresAt().AsTime())
+```
+
+## Search and sort videos
+
+`Videos.List` filters by a text `Query` (title, description or tag, ignoring
+case), `Tags` (videos carrying every one) and `Visibility`, and sorts by
+`OrderBy`. The iterator sends the same filters with every page.
+
+```go
+iter := client.Videos.List(ctx, &transcodely.VideoListParams{
+    Query:      proto.String("intro"),
+    Tags:       []string{"course"},
+    Visibility: proto.String("public"),
+    OrderBy:    transcodely.VideoListOrderDurationDesc,
+})
+for iter.Next() {
+    log.Println(iter.Current().GetTitle())
+}
+```
+
+To list the jobs that used a hosted video as input (captions, translations,
+insights, highlight clips, re-encodes), set `JobListParams.InputVideoId`.
+
+## Playback analytics
+
+`Videos.GetStats` reads one video and `Videos.ListTopVideos` ranks an app's
+videos. `Videos.GetPlaybackSeries` returns the app's daily totals over a window
+of up to 90 days (the last 30 by default), one row per day including days
+without playback:
+
+```go
+series, err := client.Videos.GetPlaybackSeries(ctx, &transcodely.VideoGetPlaybackSeriesParams{
+    StartDate: proto.String("2026-11-01"),
+    EndDate:   proto.String("2026-11-30"),
+})
+if err != nil {
+    log.Fatal(err)
+}
+for _, day := range series.GetDaily() {
+    log.Printf("%s %d plays", day.GetDate(), day.GetPlays())
+}
+```
+
 ## Iterate every job
 
 ```go
@@ -908,6 +962,11 @@ if c := res.GetCheckout(); c != nil {
     redirect = c.GetUrl()
 }
 ```
+
+`BillingProfile.CheckoutAvailable` says whether a checkout can be started at
+all on this deployment. When it is false, an organization without a
+subscription gets `billing_setup_unavailable` instead of a checkout, so show
+that payment setup is not open yet rather than a button that fails.
 
 ## Vimeo import: not available yet
 

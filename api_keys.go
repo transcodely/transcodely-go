@@ -27,6 +27,10 @@ func newAPIKeys(c transcodelyv1connect.APIKeyServiceClient) *APIKeys {
 
 // Create issues a new API key. The plaintext secret is only available once,
 // in the returned CreatedAPIKey — store it immediately.
+//
+// Creating keys needs a dashboard login: a client authenticated with an API
+// key gets a *PermissionError (permission_denied), so one leaked key cannot
+// mint others.
 func (a *APIKeys) Create(ctx context.Context, params *APIKeyCreateParams) (*CreatedAPIKey, error) {
 	if params == nil {
 		params = &APIKeyCreateParams{}
@@ -74,6 +78,11 @@ func (a *APIKeys) List(ctx context.Context, params *APIKeyListParams) *Iter[*API
 }
 
 // Revoke immediately deactivates an API key.
+//
+// A client authenticated with an API key can revoke only that same key (for
+// example to retire it after rotating); revoking any other key returns a
+// *PermissionError (permission_denied). A dashboard login with the admin
+// role can revoke any key of its apps.
 func (a *APIKeys) Revoke(ctx context.Context, id string) error {
 	_, err := a.client.Revoke(ctx, connect.NewRequest(&v1.RevokeAPIKeyRequest{Id: id}))
 	if err != nil {

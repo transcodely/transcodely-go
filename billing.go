@@ -99,6 +99,10 @@ func (b *Billing) GetUpcomingInvoice(ctx context.Context) (*Invoice, error) {
 // The state is the only reliable signal. Card brand and last4 are often absent
 // even for a working card, so branch on PaymentMethodState rather than on
 // whether the digits arrived.
+//
+// CheckoutAvailable says whether [Billing.CreateBillingSession] can start a
+// hosted checkout for an organization with no subscription yet. When false,
+// that call answers billing_setup_unavailable for such an organization.
 func (b *Billing) GetBillingProfile(ctx context.Context) (*BillingProfile, error) {
 	resp, err := b.client.GetBillingProfile(ctx, connect.NewRequest(&v1.GetBillingProfileRequest{}))
 	if err != nil {

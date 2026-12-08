@@ -4,6 +4,13 @@ All notable changes to the Transcodely Go SDK will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Breaking changes are allowed on minor bumps until v1.0.0.
 
+## [0.3.29](https://github.com/transcodely/transcodely-go/compare/v0.3.28...v0.3.29) (2026-12-08)
+
+
+### Features
+
+* sync api 5.55 (viewer ticket on private videos) ([#98](https://github.com/transcodely/transcodely-go/issues/98)) ([e52aec2](https://github.com/transcodely/transcodely-go/commit/e52aec280869d3a42c39b29bde9483eb1aaacd50))
+
 ## [0.3.28](https://github.com/transcodely/transcodely-go/compare/v0.3.27...v0.3.28) (2026-12-04)
 
 

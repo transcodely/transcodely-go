@@ -142,7 +142,9 @@ type VideoServiceClient interface {
 	// Returns a Video in "uploading" status and a time-limited upload URL.
 	CreateUpload(context.Context, *connect.Request[v1.CreateUploadRequest]) (*connect.Response[v1.CreateUploadResponse], error)
 	// Signal that a client-side upload has completed.
-	// Triggers processing (probe + transcode) for the uploaded file.
+	// Triggers processing (probe + transcode) for the uploaded file, unless
+	// the upload was created with processing "none": the video is then
+	// "uploaded" and nothing is encoded.
 	CompleteUpload(context.Context, *connect.Request[v1.CompleteUploadRequest]) (*connect.Response[v1.CompleteUploadResponse], error)
 	// Create a hosted video from a publicly-reachable http(s) URL in one call.
 	// The API fetches nothing itself: it records the video in "processing" and
@@ -159,7 +161,8 @@ type VideoServiceClient interface {
 	// multipart upload. Use this to fetch URLs in batches or refresh expired ones.
 	GetUploadPartUrls(context.Context, *connect.Request[v1.GetUploadPartUrlsRequest]) (*connect.Response[v1.GetUploadPartUrlsResponse], error)
 	// Complete a multipart upload by providing ETags from all uploaded parts.
-	// Assembles the parts in S3, then triggers processing (probe + transcode).
+	// Assembles the parts in S3, then triggers processing (probe + transcode),
+	// unless the upload was created with processing "none" (see CompleteUpload).
 	CompleteMultipartUpload(context.Context, *connect.Request[v1.CompleteMultipartUploadRequest]) (*connect.Response[v1.CompleteMultipartUploadResponse], error)
 	// Abort a multipart upload, cleaning up S3 parts and deleting the video record.
 	AbortMultipartUpload(context.Context, *connect.Request[v1.AbortMultipartUploadRequest]) (*connect.Response[v1.AbortMultipartUploadResponse], error)
@@ -945,7 +948,9 @@ type VideoServiceHandler interface {
 	// Returns a Video in "uploading" status and a time-limited upload URL.
 	CreateUpload(context.Context, *connect.Request[v1.CreateUploadRequest]) (*connect.Response[v1.CreateUploadResponse], error)
 	// Signal that a client-side upload has completed.
-	// Triggers processing (probe + transcode) for the uploaded file.
+	// Triggers processing (probe + transcode) for the uploaded file, unless
+	// the upload was created with processing "none": the video is then
+	// "uploaded" and nothing is encoded.
 	CompleteUpload(context.Context, *connect.Request[v1.CompleteUploadRequest]) (*connect.Response[v1.CompleteUploadResponse], error)
 	// Create a hosted video from a publicly-reachable http(s) URL in one call.
 	// The API fetches nothing itself: it records the video in "processing" and
@@ -962,7 +967,8 @@ type VideoServiceHandler interface {
 	// multipart upload. Use this to fetch URLs in batches or refresh expired ones.
 	GetUploadPartUrls(context.Context, *connect.Request[v1.GetUploadPartUrlsRequest]) (*connect.Response[v1.GetUploadPartUrlsResponse], error)
 	// Complete a multipart upload by providing ETags from all uploaded parts.
-	// Assembles the parts in S3, then triggers processing (probe + transcode).
+	// Assembles the parts in S3, then triggers processing (probe + transcode),
+	// unless the upload was created with processing "none" (see CompleteUpload).
 	CompleteMultipartUpload(context.Context, *connect.Request[v1.CompleteMultipartUploadRequest]) (*connect.Response[v1.CompleteMultipartUploadResponse], error)
 	// Abort a multipart upload, cleaning up S3 parts and deleting the video record.
 	AbortMultipartUpload(context.Context, *connect.Request[v1.AbortMultipartUploadRequest]) (*connect.Response[v1.AbortMultipartUploadResponse], error)

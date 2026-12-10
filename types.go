@@ -545,6 +545,7 @@ type (
 	R2Jurisdiction   = v1.R2Jurisdiction
 
 	VideoStatus      = v1.VideoStatus
+	UploadProcessing = v1.UploadProcessing
 	VideoVisibility  = v1.VideoVisibility
 	GuidePageSetting = v1.GuidePageSetting
 
@@ -918,6 +919,7 @@ const (
 	VideoStatusError      = v1.VideoStatus_VIDEO_STATUS_ERROR
 	VideoStatusArchived   = v1.VideoStatus_VIDEO_STATUS_ARCHIVED
 	VideoStatusDeleted    = v1.VideoStatus_VIDEO_STATUS_DELETED
+	VideoStatusUploaded   = v1.VideoStatus_VIDEO_STATUS_UPLOADED
 )
 
 // VideoVisibility values.
@@ -1244,6 +1246,26 @@ const (
 	VideoListOrderTitleAsc      = v1.VideoListOrder_VIDEO_LIST_ORDER_TITLE_ASC
 	VideoListOrderDurationDesc  = v1.VideoListOrder_VIDEO_LIST_ORDER_DURATION_DESC
 	VideoListOrderSizeDesc      = v1.VideoListOrder_VIDEO_LIST_ORDER_SIZE_DESC
+)
+
+// UploadProcessing values: what happens when an upload completes
+// (UploadCreateParams.Processing, MultipartCreateParams.Processing).
+// Unspecified is the same as Auto: the video is encoded for playback and moves
+// to "processing", then "ready". None stores the source file and encodes
+// nothing: the video settles in status "uploaded" (VideoStatusUploaded) and is
+// used as the input of jobs you create yourself (JobCreateParams.InputVideoId).
+const (
+	UploadProcessingUnspecified = v1.UploadProcessing_UPLOAD_PROCESSING_UNSPECIFIED
+	UploadProcessingAuto        = v1.UploadProcessing_UPLOAD_PROCESSING_AUTO
+	UploadProcessingNone        = v1.UploadProcessing_UPLOAD_PROCESSING_NONE
+)
+
+// ---------- Output download ----------
+
+type (
+	// JobGetOutputDownloadUrlResult is a short-lived bearer link to one
+	// completed single-file output of a job ([Jobs.GetOutputDownloadUrl]).
+	JobGetOutputDownloadUrlResult = v1.GetOutputDownloadUrlResponse
 )
 
 // ---------- Video truncation, app limits ----------

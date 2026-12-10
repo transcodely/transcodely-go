@@ -47,6 +47,9 @@ const (
 	JobServiceConfirmProcedure = "/transcodely.v1.JobService/Confirm"
 	// JobServiceWatchProcedure is the fully-qualified name of the JobService's Watch RPC.
 	JobServiceWatchProcedure = "/transcodely.v1.JobService/Watch"
+	// JobServiceGetOutputDownloadUrlProcedure is the fully-qualified name of the JobService's
+	// GetOutputDownloadUrl RPC.
+	JobServiceGetOutputDownloadUrlProcedure = "/transcodely.v1.JobService/GetOutputDownloadUrl"
 )
 
 // JobServiceClient is a client for the transcodely.v1.JobService service.
@@ -66,6 +69,27 @@ type JobServiceClient interface {
 	// then pushes updates whenever status or progress changes.
 	// Stream closes automatically when the job reaches a terminal state.
 	Watch(context.Context, *connect.Request[v1.WatchJobRequest]) (*connect.ServerStreamForClient[v1.WatchJobResponse], error)
+	// A short-lived link that downloads one completed output file of a job
+	// that writes to Transcodely-managed storage: a browser following it saves
+	// the file (named after the file as it is stored) rather than playing it.
+	//
+	// Only single-file outputs can be downloaded (mp4, webm, mov, mkv); an HLS,
+	// DASH or adaptive output is many files, so it is refused with
+	// failed_precondition, error code `output_not_single_file` (play it through
+	// JobOutput.signed_url instead). Also refused with failed_precondition:
+	// `output_not_completed` while the output has not completed (or failed or
+	// was canceled), `output_not_managed` when the job writes to your own
+	// storage (download it from there), and `output_deleted` when the file is no
+	// longer stored (the video it belongs to was deleted or expired). A job of
+	// another app or organization is not_found (`job_not_found`), as is an
+	// output_id that is not one of this job's outputs (`output_not_found`).
+	// Needs the member role or above in the dashboard; the viewer role is
+	// refused.
+	//
+	// The link is a bearer link: anyone holding it can download the file until
+	// expires_at (one hour by default), so do not log or share it. A new link
+	// is made on every call. The download itself is not billed.
+	GetOutputDownloadUrl(context.Context, *connect.Request[v1.GetOutputDownloadUrlRequest]) (*connect.Response[v1.GetOutputDownloadUrlResponse], error)
 }
 
 // NewJobServiceClient constructs a client for the transcodely.v1.JobService service. By default, it
@@ -115,17 +139,24 @@ func NewJobServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithSchema(jobServiceMethods.ByName("Watch")),
 			connect.WithClientOptions(opts...),
 		),
+		getOutputDownloadUrl: connect.NewClient[v1.GetOutputDownloadUrlRequest, v1.GetOutputDownloadUrlResponse](
+			httpClient,
+			baseURL+JobServiceGetOutputDownloadUrlProcedure,
+			connect.WithSchema(jobServiceMethods.ByName("GetOutputDownloadUrl")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // jobServiceClient implements JobServiceClient.
 type jobServiceClient struct {
-	create  *connect.Client[v1.CreateJobRequest, v1.CreateJobResponse]
-	get     *connect.Client[v1.GetJobRequest, v1.GetJobResponse]
-	list    *connect.Client[v1.ListJobsRequest, v1.ListJobsResponse]
-	cancel  *connect.Client[v1.CancelJobRequest, v1.CancelJobResponse]
-	confirm *connect.Client[v1.ConfirmJobRequest, v1.ConfirmJobResponse]
-	watch   *connect.Client[v1.WatchJobRequest, v1.WatchJobResponse]
+	create               *connect.Client[v1.CreateJobRequest, v1.CreateJobResponse]
+	get                  *connect.Client[v1.GetJobRequest, v1.GetJobResponse]
+	list                 *connect.Client[v1.ListJobsRequest, v1.ListJobsResponse]
+	cancel               *connect.Client[v1.CancelJobRequest, v1.CancelJobResponse]
+	confirm              *connect.Client[v1.ConfirmJobRequest, v1.ConfirmJobResponse]
+	watch                *connect.Client[v1.WatchJobRequest, v1.WatchJobResponse]
+	getOutputDownloadUrl *connect.Client[v1.GetOutputDownloadUrlRequest, v1.GetOutputDownloadUrlResponse]
 }
 
 // Create calls transcodely.v1.JobService.Create.
@@ -158,6 +189,11 @@ func (c *jobServiceClient) Watch(ctx context.Context, req *connect.Request[v1.Wa
 	return c.watch.CallServerStream(ctx, req)
 }
 
+// GetOutputDownloadUrl calls transcodely.v1.JobService.GetOutputDownloadUrl.
+func (c *jobServiceClient) GetOutputDownloadUrl(ctx context.Context, req *connect.Request[v1.GetOutputDownloadUrlRequest]) (*connect.Response[v1.GetOutputDownloadUrlResponse], error) {
+	return c.getOutputDownloadUrl.CallUnary(ctx, req)
+}
+
 // JobServiceHandler is an implementation of the transcodely.v1.JobService service.
 type JobServiceHandler interface {
 	// Create a new transcoding job with one or more output renditions.
@@ -175,6 +211,27 @@ type JobServiceHandler interface {
 	// then pushes updates whenever status or progress changes.
 	// Stream closes automatically when the job reaches a terminal state.
 	Watch(context.Context, *connect.Request[v1.WatchJobRequest], *connect.ServerStream[v1.WatchJobResponse]) error
+	// A short-lived link that downloads one completed output file of a job
+	// that writes to Transcodely-managed storage: a browser following it saves
+	// the file (named after the file as it is stored) rather than playing it.
+	//
+	// Only single-file outputs can be downloaded (mp4, webm, mov, mkv); an HLS,
+	// DASH or adaptive output is many files, so it is refused with
+	// failed_precondition, error code `output_not_single_file` (play it through
+	// JobOutput.signed_url instead). Also refused with failed_precondition:
+	// `output_not_completed` while the output has not completed (or failed or
+	// was canceled), `output_not_managed` when the job writes to your own
+	// storage (download it from there), and `output_deleted` when the file is no
+	// longer stored (the video it belongs to was deleted or expired). A job of
+	// another app or organization is not_found (`job_not_found`), as is an
+	// output_id that is not one of this job's outputs (`output_not_found`).
+	// Needs the member role or above in the dashboard; the viewer role is
+	// refused.
+	//
+	// The link is a bearer link: anyone holding it can download the file until
+	// expires_at (one hour by default), so do not log or share it. A new link
+	// is made on every call. The download itself is not billed.
+	GetOutputDownloadUrl(context.Context, *connect.Request[v1.GetOutputDownloadUrlRequest]) (*connect.Response[v1.GetOutputDownloadUrlResponse], error)
 }
 
 // NewJobServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -220,6 +277,12 @@ func NewJobServiceHandler(svc JobServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithSchema(jobServiceMethods.ByName("Watch")),
 		connect.WithHandlerOptions(opts...),
 	)
+	jobServiceGetOutputDownloadUrlHandler := connect.NewUnaryHandler(
+		JobServiceGetOutputDownloadUrlProcedure,
+		svc.GetOutputDownloadUrl,
+		connect.WithSchema(jobServiceMethods.ByName("GetOutputDownloadUrl")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/transcodely.v1.JobService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case JobServiceCreateProcedure:
@@ -234,6 +297,8 @@ func NewJobServiceHandler(svc JobServiceHandler, opts ...connect.HandlerOption) 
 			jobServiceConfirmHandler.ServeHTTP(w, r)
 		case JobServiceWatchProcedure:
 			jobServiceWatchHandler.ServeHTTP(w, r)
+		case JobServiceGetOutputDownloadUrlProcedure:
+			jobServiceGetOutputDownloadUrlHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -265,4 +330,8 @@ func (UnimplementedJobServiceHandler) Confirm(context.Context, *connect.Request[
 
 func (UnimplementedJobServiceHandler) Watch(context.Context, *connect.Request[v1.WatchJobRequest], *connect.ServerStream[v1.WatchJobResponse]) error {
 	return connect.NewError(connect.CodeUnimplemented, errors.New("transcodely.v1.JobService.Watch is not implemented"))
+}
+
+func (UnimplementedJobServiceHandler) GetOutputDownloadUrl(context.Context, *connect.Request[v1.GetOutputDownloadUrlRequest]) (*connect.Response[v1.GetOutputDownloadUrlResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("transcodely.v1.JobService.GetOutputDownloadUrl is not implemented"))
 }

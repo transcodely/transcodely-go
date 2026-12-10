@@ -434,6 +434,66 @@ if err != nil {
 log.Printf("%s (until %s)", dl.GetDownloadUrl(), dl.GetExpiresAt().AsTime())
 ```
 
+## Upload without processing
+
+An upload is encoded for playback as soon as it completes. Set `Processing` to
+`UploadProcessingNone` to store the file and encode nothing: the video settles
+in status `"uploaded"` (`VideoStatusUploaded`), is not playable, and serves as
+the input of jobs you create yourself (`JobCreateParams.InputVideoId`). The
+options that shape the automatic encode (`Preset`, `AutoCaptions`,
+`Highlights`, ...) are refused alongside it, and `ContentType` must be a
+`video/*` or `audio/*` type (or `application/octet-stream`).
+
+```go
+video, err := client.Uploads.PutFile(ctx, "talk.mov", &transcodely.PutFileParams{
+    Video: &transcodely.UploadCreateParams{Processing: transcodely.UploadProcessingNone},
+})
+// video.GetStatus() == "uploaded"
+```
+
+`Videos.WaitUntilReady` returns a `*VideoFailedError` for an `"uploaded"`
+video, since it never becomes ready.
+
+## Download an output file
+
+`Jobs.GetOutputDownloadUrl` returns a one-hour link that downloads one completed
+single-file output (mp4, webm, mov, mkv) of a job writing to Transcodely
+storage. It is a bearer link: do not log or share it. A refusal is a
+`*PreconditionError` whose `ErrorCode()` is `output_not_completed`,
+`output_not_single_file` (HLS, DASH and adaptive outputs are many files),
+`output_not_managed` (the job writes to your own storage) or `output_deleted`.
+
+```go
+dl, err := client.Jobs.GetOutputDownloadUrl(ctx, job.GetId(), job.GetOutputs()[0].GetId())
+if err != nil {
+    log.Fatal(err)
+}
+log.Printf("%s (%s, until %s)", dl.GetDownloadUrl(), dl.GetFilename(), dl.GetExpiresAt().AsTime())
+```
+
+## Video expiry
+
+`ExpiresAt` deletes the whole video at that time (source, renditions and every
+file jobs wrote for it in Transcodely storage), exactly as `Videos.Delete`
+would, including the `video.deleted` webhook. Outputs written to your own
+storage are never touched. It must be between one hour and 3650 days ahead. Set
+it on `UploadCreateParams`, `MultipartCreateParams` or
+`VideoCreateFromUrlParams`, and change or clear it with `Videos.Update`:
+
+```go
+// Keep the video for 30 days.
+upload, err := client.Videos.CreateUpload(ctx, &transcodely.UploadCreateParams{
+    Filename:  "talk.mp4",
+    ExpiresAt: timestamppb.New(time.Now().Add(30 * 24 * time.Hour)),
+})
+
+// Keep it after all.
+video, err := client.Videos.Update(ctx, &transcodely.VideoUpdateParams{
+    Id:             upload.GetVideo().GetId(),
+    ClearExpiresAt: proto.Bool(true),
+})
+```
+
 ## Search and sort videos
 
 `Videos.List` filters by a text `Query` (title, description or tag, ignoring

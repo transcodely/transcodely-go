@@ -76,6 +76,7 @@ func TestWaitUntilReady_FailedStatuses(t *testing.T) {
 		{"error", "", "no reason was given"},
 		{"archived", "", "archived and will not become ready"},
 		{"deleted", "", "deleted and will not become ready"},
+		{"uploaded", "", "uploaded with processing none and will not become ready"},
 	} {
 		t.Run(tc.status+tc.errMsg, func(t *testing.T) {
 			f := &fakeVideoGetClient{statuses: []string{"processing", tc.status}, errMsg: tc.errMsg}

@@ -21,6 +21,7 @@ import (
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/transcodely/transcodely-go/internal/codec"
 	v1 "github.com/transcodely/transcodely-go/internal/gen/transcodely/v1"
@@ -1017,5 +1018,28 @@ func TestPut_ProgressPanicFailsTheUploadAndAborts(t *testing.T) {
 				t.Error("upload completed after the callback failed")
 			}
 		})
+	}
+}
+
+// processing and expires_at are create options like any other: a multipart
+// upload must send them on its create, or a processing "none" upload of a
+// large file would be encoded and an expiring one kept forever.
+func TestPut_MultipartCarriesProcessingAndExpiry(t *testing.T) {
+	rpc := newFakeUploadRPC(50)
+	storage := &fakeStorage{}
+	expires := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	_, err := putMultipart(t, rpc, storage, context.Background(), func(p *PutFileParams) {
+		p.Video.Processing = UploadProcessingNone
+		p.Video.ExpiresAt = timestamppb.New(expires)
+	})
+	if err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	m := rpc.gotMulti
+	if m.GetProcessing() != UploadProcessingNone {
+		t.Errorf("processing = %v, want none", m.GetProcessing())
+	}
+	if m.GetExpiresAt() == nil || !m.GetExpiresAt().AsTime().Equal(expires) {
+		t.Errorf("expires_at = %v, want %v", m.GetExpiresAt(), expires)
 	}
 }

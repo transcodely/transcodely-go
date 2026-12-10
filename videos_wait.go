@@ -27,7 +27,8 @@ type WaitOptions struct {
 
 // VideoFailedError is returned by [Videos.WaitUntilReady] when the video
 // reached a status it will never leave for ready: "error" (the message
-// carries the video's error_message), "archived" or "deleted". Video is the
+// carries the video's error_message), "archived", "deleted" or "uploaded"
+// (created with UploadProcessingNone, so nothing is encoded). Video is the
 // last snapshot read and Status its status. ErrorCode() is "video_failed".
 type VideoFailedError struct {
 	baseError
@@ -54,8 +55,8 @@ type WaitTimeoutError struct {
 // video still uploading is waiting for its bytes, not processing, so waiting
 // on it runs until the timeout or ctx ends.
 //
-// It returns a *VideoFailedError when the video is in error, archived or
-// deleted, a *WaitTimeoutError when opts.Timeout passes, ctx.Err() when ctx
+// It returns a *VideoFailedError when the video is in error, archived,
+// deleted or uploaded (an upload with UploadProcessingNone is never encoded), a *WaitTimeoutError when opts.Timeout passes, ctx.Err() when ctx
 // ends first, and the read's own error (for example a *NotFoundError) when a
 // read fails after the client's retries.
 func (v *Videos) WaitUntilReady(ctx context.Context, id string, opts *WaitOptions) (*Video, error) {
@@ -123,6 +124,12 @@ func (v *Videos) WaitUntilReady(ctx context.Context, id string, opts *WaitOption
 			}
 			return nil, &VideoFailedError{
 				baseError: baseError{code: "video_failed", msg: fmt.Sprintf("video %s failed to process: %s", id, reason)},
+				Video:     video,
+				Status:    status,
+			}
+		case "uploaded":
+			return nil, &VideoFailedError{
+				baseError: baseError{code: "video_failed", msg: fmt.Sprintf("video %s was uploaded with processing none and will not become ready", id)},
 				Video:     video,
 				Status:    status,
 			}

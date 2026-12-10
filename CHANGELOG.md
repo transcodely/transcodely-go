@@ -4,6 +4,13 @@ All notable changes to the Transcodely Go SDK will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Breaking changes are allowed on minor bumps until v1.0.0.
 
+## [0.3.30](https://github.com/transcodely/transcodely-go/compare/v0.3.29...v0.3.30) (2026-12-10)
+
+
+### Features
+
+* upload without processing, output download urls and video expiry ([#100](https://github.com/transcodely/transcodely-go/issues/100)) ([f936453](https://github.com/transcodely/transcodely-go/commit/f9364532f9547f9e21cff1ecd0a14164de4928a3))
+
 ## [0.3.29](https://github.com/transcodely/transcodely-go/compare/v0.3.28...v0.3.29) (2026-12-08)
 
 

@@ -64,6 +64,11 @@ type JobServiceClient interface {
 	Cancel(context.Context, *connect.Request[v1.CancelJobRequest]) (*connect.Response[v1.CancelJobResponse], error)
 	// Confirm a job that is awaiting confirmation (delayed start jobs only).
 	// This starts the encoding process after the customer has reviewed the estimated cost.
+	// A job whose input hosted video (input_video_id) was deleted or expired
+	// while it waited can no longer run and is refused with not_found
+	// (`video_deleted`). Left awaiting confirmation it costs nothing; canceling
+	// it bills the processing fee, as declining any delayed-start job does. To
+	// get the output, run a new job on a source you still have.
 	Confirm(context.Context, *connect.Request[v1.ConfirmJobRequest]) (*connect.Response[v1.ConfirmJobResponse], error)
 	// Watch a job for real-time updates. Streams the current state immediately,
 	// then pushes updates whenever status or progress changes.
@@ -206,6 +211,11 @@ type JobServiceHandler interface {
 	Cancel(context.Context, *connect.Request[v1.CancelJobRequest]) (*connect.Response[v1.CancelJobResponse], error)
 	// Confirm a job that is awaiting confirmation (delayed start jobs only).
 	// This starts the encoding process after the customer has reviewed the estimated cost.
+	// A job whose input hosted video (input_video_id) was deleted or expired
+	// while it waited can no longer run and is refused with not_found
+	// (`video_deleted`). Left awaiting confirmation it costs nothing; canceling
+	// it bills the processing fee, as declining any delayed-start job does. To
+	// get the output, run a new job on a source you still have.
 	Confirm(context.Context, *connect.Request[v1.ConfirmJobRequest]) (*connect.Response[v1.ConfirmJobResponse], error)
 	// Watch a job for real-time updates. Streams the current state immediately,
 	// then pushes updates whenever status or progress changes.

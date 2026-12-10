@@ -55,7 +55,9 @@ func (f *fakeVideoGetClient) Get(ctx context.Context, req *connect.Request[v1.Ge
 
 func waitVideos(f *fakeVideoGetClient) *Videos { return newVideos(f, f, &config{}) }
 
-var fastWait = &WaitOptions{PollInterval: time.Millisecond}
+// Timeout bounds every wait, so a status the helper fails to recognise as
+// final fails the test in seconds instead of hanging to go test's limit.
+var fastWait = &WaitOptions{PollInterval: time.Millisecond, Timeout: 5 * time.Second}
 
 func TestWaitUntilReady_ReturnsTheReadyVideo(t *testing.T) {
 	f := &fakeVideoGetClient{statuses: []string{"processing", "processing", "ready"}}
@@ -76,6 +78,7 @@ func TestWaitUntilReady_FailedStatuses(t *testing.T) {
 		{"error", "", "no reason was given"},
 		{"archived", "", "archived and will not become ready"},
 		{"deleted", "", "deleted and will not become ready"},
+		{"uploaded", "", "uploaded with processing none and will not become ready"},
 	} {
 		t.Run(tc.status+tc.errMsg, func(t *testing.T) {
 			f := &fakeVideoGetClient{statuses: []string{"processing", tc.status}, errMsg: tc.errMsg}

@@ -177,7 +177,11 @@ func newUploads(rpc uploadRPC) *Uploads { return &Uploads{rpc: rpc} }
 
 // PutFile uploads the file at path and returns the hosted video it created.
 // The transcode starts as soon as the upload completes, so the video is
-// already processing; wait for it with [Videos.WaitUntilReady].
+// already processing; wait for it with [Videos.WaitUntilReady]. With
+// Video.Processing set to UploadProcessingNone nothing is encoded and the video is
+// returned in status "uploaded", ready to be a job's input; its source is
+// deleted after the platform's default source retention (currently at most 7
+// days) unless Video.SourcePinned is set, which is billed as retained storage.
 //
 // Cancel ctx to stop the upload: parts in flight are canceled, and a
 // multipart upload is aborted server-side once every part has settled.

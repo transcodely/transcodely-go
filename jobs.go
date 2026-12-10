@@ -102,6 +102,31 @@ func (j *Jobs) Confirm(ctx context.Context, id string) (*Job, error) {
 	return resp.Msg.GetJob(), nil
 }
 
+// GetOutputDownloadUrl returns a short-lived link that downloads one
+// completed output file of a job writing to Transcodely-managed storage. A
+// browser following it saves the file (named after the file as it is stored)
+// rather than playing it.
+//
+// Only single-file outputs (mp4, webm, mov, mkv) can be downloaded. The call
+// fails with *PreconditionError (failed_precondition) and ErrorCode()
+// "output_not_single_file" for an HLS, DASH or adaptive output (play it
+// through JobOutput.SignedUrl instead), "output_not_completed" while the
+// output has not completed, "output_not_managed" when the job writes to your
+// own storage, and "output_deleted" when the file is no longer stored. A job
+// of another app, or an output that is not one of this job's, is a
+// *NotFoundError.
+//
+// DownloadUrl is a bearer link valid until ExpiresAt (one hour by default):
+// anyone holding it can download the file, so do not log or share it. A new
+// link is made on every call. The download is not billed.
+func (j *Jobs) GetOutputDownloadUrl(ctx context.Context, jobID, outputID string) (*JobGetOutputDownloadUrlResult, error) {
+	resp, err := j.client.GetOutputDownloadUrl(ctx, connect.NewRequest(&v1.GetOutputDownloadUrlRequest{JobId: jobID, OutputId: outputID}))
+	if err != nil {
+		return nil, fromConnectError(err)
+	}
+	return resp.Msg, nil
+}
+
 // Watch opens a server-stream that pushes job events until the job reaches a
 // terminal state. Heartbeats are filtered transparently. Always defer Close().
 func (j *Jobs) Watch(ctx context.Context, id string) *Stream[*WatchJobResponse] {

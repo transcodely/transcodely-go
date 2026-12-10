@@ -444,6 +444,10 @@ options that shape the automatic encode (`Preset`, `AutoCaptions`,
 `Highlights`, ...) are refused alongside it, and `ContentType` must be a
 `video/*` or `audio/*` type (or `application/octet-stream`).
 
+The stored source follows the app's source retention, capped at the platform's
+default (currently 7 days): it is deleted after that unless you pin it
+(`SourcePinned`), and a pinned source is billed as a retained source.
+
 ```go
 video, err := client.Uploads.PutFile(ctx, "talk.mov", &transcodely.PutFileParams{
     Video: &transcodely.UploadCreateParams{Processing: transcodely.UploadProcessingNone},
@@ -456,9 +460,9 @@ video, since it never becomes ready.
 
 ## Download an output file
 
-`Jobs.GetOutputDownloadUrl` returns a one-hour link that downloads one completed
-single-file output (mp4, webm, mov, mkv) of a job writing to Transcodely
-storage. It is a bearer link: do not log or share it. A refusal is a
+`Jobs.GetOutputDownloadUrl` returns a link, valid for one hour by default, that
+downloads one completed single-file output (mp4, webm, mov, mkv) of a job
+writing to Transcodely storage. It is a bearer link: do not log or share it. A refusal is a
 `*PreconditionError` whose `ErrorCode()` is `output_not_completed`,
 `output_not_single_file` (HLS, DASH and adaptive outputs are many files),
 `output_not_managed` (the job writes to your own storage) or `output_deleted`.
@@ -473,7 +477,8 @@ log.Printf("%s (%s, until %s)", dl.GetDownloadUrl(), dl.GetFilename(), dl.GetExp
 
 ## Video expiry
 
-`ExpiresAt` deletes the whole video at that time (source, renditions and every
+`ExpiresAt` deletes the whole video at, or within about an hour after, that time
+(source, renditions and every
 file jobs wrote for it in Transcodely storage), exactly as `Videos.Delete`
 would, including the `video.deleted` webhook. Outputs written to your own
 storage are never touched. It must be between one hour and 3650 days ahead. Set

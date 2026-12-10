@@ -1254,6 +1254,9 @@ const (
 // to "processing", then "ready". None stores the source file and encodes
 // nothing: the video settles in status "uploaded" (VideoStatusUploaded) and is
 // used as the input of jobs you create yourself (JobCreateParams.InputVideoId).
+// Its stored source follows the app's source retention, capped at the
+// platform's default (currently 7 days), and is then deleted unless it is
+// pinned (SourcePinned), which is billed as a retained source.
 const (
 	UploadProcessingUnspecified = v1.UploadProcessing_UPLOAD_PROCESSING_UNSPECIFIED
 	UploadProcessingAuto        = v1.UploadProcessing_UPLOAD_PROCESSING_AUTO

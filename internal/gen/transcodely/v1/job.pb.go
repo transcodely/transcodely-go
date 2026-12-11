@@ -2807,7 +2807,11 @@ type Job struct {
 	// Parent app that owns this job. Server-set; ignored on requests.
 	AppId string `protobuf:"bytes,29,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
 	// URL of the input video file (direct URL mode).
-	// Set if the job was created with input_url.
+	// Set if the job was created with input_url. Echoed redacted, never as
+	// sent: userinfo is dropped, and a query string, fragment or matrix
+	// parameters are replaced by "?redacted" (a presigned link is a
+	// credential), e.g. "https://b.s3.amazonaws.com/in/x.mp4?redacted". A value
+	// that is not a URL reads "about:redacted". Never send it back as an input.
 	InputUrl string `protobuf:"bytes,2,opt,name=input_url,json=inputUrl,proto3" json:"input_url,omitempty"`
 	// Input origin reference (origin mode).
 	// Set if the job was created with input_origin_id.
@@ -2868,7 +2872,7 @@ type Job struct {
 	// Match on error_code, not on this text. The wording is documentation, not
 	// API surface, and may be reworded in any release.
 	ErrorMessage *string `protobuf:"bytes,11,opt,name=error_message,json=errorMessage,proto3,oneof" json:"error_message,omitempty"`
-	// URL to receive webhook notifications.
+	// URL to receive webhook notifications. Echoed redacted, like input_url.
 	WebhookUrl *string `protobuf:"bytes,12,opt,name=webhook_url,json=webhookUrl,proto3,oneof" json:"webhook_url,omitempty"`
 	// User-provided metadata (key-value pairs). Keys starting with
 	// `transcodely_` are the platform's own: they appear on jobs Transcodely

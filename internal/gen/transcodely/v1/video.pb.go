@@ -2098,7 +2098,8 @@ type CompleteUploadResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The video: status "processing" (or "error", when its transcode could not
 	// be started), or "uploaded" when the upload was created with processing
-	// "none".
+	// "none". A repeat of a completion that already succeeded returns the video
+	// as it is now (possibly already "ready").
 	Video         *Video `protobuf:"bytes,1,opt,name=video,proto3" json:"video,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -3555,7 +3556,8 @@ type CompleteMultipartUploadResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The video: status "processing" (or "error", when its transcode could not
 	// be started), or "uploaded" when the upload was created with processing
-	// "none".
+	// "none". A repeat of a completion that already succeeded returns the video
+	// as it is now (possibly already "ready").
 	Video         *Video `protobuf:"bytes,1,opt,name=video,proto3" json:"video,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

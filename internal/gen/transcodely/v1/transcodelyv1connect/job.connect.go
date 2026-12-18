@@ -76,7 +76,9 @@ type JobServiceClient interface {
 	Watch(context.Context, *connect.Request[v1.WatchJobRequest]) (*connect.ServerStreamForClient[v1.WatchJobResponse], error)
 	// A short-lived link that downloads one completed output file of a job
 	// that writes to Transcodely-managed storage: a browser following it saves
-	// the file (named after the file as it is stored) rather than playing it.
+	// the file rather than playing it. The saved file is named after the
+	// video's title, or keeps the name your own path template gave it (see
+	// GetOutputDownloadUrlResponse.filename).
 	//
 	// Only single-file outputs can be downloaded (mp4, webm, mov, mkv); an HLS,
 	// DASH or adaptive output is many files, so it is refused with
@@ -223,7 +225,9 @@ type JobServiceHandler interface {
 	Watch(context.Context, *connect.Request[v1.WatchJobRequest], *connect.ServerStream[v1.WatchJobResponse]) error
 	// A short-lived link that downloads one completed output file of a job
 	// that writes to Transcodely-managed storage: a browser following it saves
-	// the file (named after the file as it is stored) rather than playing it.
+	// the file rather than playing it. The saved file is named after the
+	// video's title, or keeps the name your own path template gave it (see
+	// GetOutputDownloadUrlResponse.filename).
 	//
 	// Only single-file outputs can be downloaded (mp4, webm, mov, mkv); an HLS,
 	// DASH or adaptive output is many files, so it is refused with

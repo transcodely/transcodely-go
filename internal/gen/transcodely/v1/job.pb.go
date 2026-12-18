@@ -4232,8 +4232,15 @@ type GetOutputDownloadUrlResponse struct {
 	SizeBytes *int64 `protobuf:"varint,3,opt,name=size_bytes,json=sizeBytes,proto3,oneof" json:"size_bytes,omitempty"`
 	// MIME type the file is served with (e.g. "video/mp4").
 	ContentType string `protobuf:"bytes,4,opt,name=content_type,json=contentType,proto3" json:"content_type,omitempty"`
-	// Name the browser saves the file under: the stored file's own name, with
-	// any characters that are unsafe in a file name removed.
+	// Name the browser saves the file under. An output stored under the
+	// default managed path is named after its video: the video's title plus
+	// the output's extension (e.g. "Holiday in Rome.mp4"), with a media
+	// extension already on the title dropped ("holiday.mov" becomes
+	// "holiday.mp4"), a "/" or "\" replaced with "-", and the title shortened
+	// so the whole name fits 200 bytes. A video with no usable title is named
+	// by its ID instead ("vid_a1b2c3d4e5f6g7.mp4"). An output whose file name
+	// you chose with your own path template keeps that name. Either way,
+	// characters that are unsafe in a file name are removed.
 	Filename      string `protobuf:"bytes,5,opt,name=filename,proto3" json:"filename,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

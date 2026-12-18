@@ -53,8 +53,9 @@ type WebhookEndpoint struct {
 	// Operational status: "enabled" or "disabled".
 	// Wire value is lowercase per project convention.
 	Status string `protobuf:"bytes,6,opt,name=status,proto3" json:"status,omitempty"`
-	// API version this endpoint receives events for (e.g., "2024-01-01").
-	// Defaults to the app's current API version at creation time.
+	// Webhook payload version this endpoint receives events in (e.g., "2026-05-23").
+	// Set by the server at creation to the platform's current payload version;
+	// it is not the creation date and cannot be chosen.
 	ApiVersion *string `protobuf:"bytes,7,opt,name=api_version,json=apiVersion,proto3,oneof" json:"api_version,omitempty"`
 	// Arbitrary key-value metadata.
 	Metadata map[string]string `protobuf:"bytes,8,rep,name=metadata,proto3" json:"metadata,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -619,7 +620,8 @@ type CreateWebhookEndpointRequest struct {
 	Description *string `protobuf:"bytes,3,opt,name=description,proto3,oneof" json:"description,omitempty"`
 	// Event types to subscribe to. At least one required. Use "*" for all.
 	EnabledEvents []string `protobuf:"bytes,4,rep,name=enabled_events,json=enabledEvents,proto3" json:"enabled_events,omitempty"`
-	// Optional API version override.
+	// Accepted but not applied: the endpoint is always created on the platform's
+	// current webhook payload version, whatever is sent here.
 	ApiVersion *string `protobuf:"bytes,5,opt,name=api_version,json=apiVersion,proto3,oneof" json:"api_version,omitempty"`
 	// Optional metadata.
 	Metadata      map[string]string `protobuf:"bytes,6,rep,name=metadata,proto3" json:"metadata,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`

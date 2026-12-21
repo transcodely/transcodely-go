@@ -173,7 +173,10 @@ type VideoServiceClient interface {
 	// unless the upload was created with processing "none" (see CompleteUpload).
 	// Repeating a completion that already succeeded returns the video as it is
 	// now; an upload_id that is not open otherwise answers
-	// multipart_upload_not_found.
+	// multipart_upload_not_found. An assembled file larger than the app's
+	// max_upload_size_bytes (or the free trial's limit) is refused with
+	// max_upload_size_exceeded whatever size_bytes declared: the file is deleted
+	// and the video moves to "error".
 	CompleteMultipartUpload(context.Context, *connect.Request[v1.CompleteMultipartUploadRequest]) (*connect.Response[v1.CompleteMultipartUploadResponse], error)
 	// Abort a multipart upload, cleaning up S3 parts and deleting the video record.
 	AbortMultipartUpload(context.Context, *connect.Request[v1.AbortMultipartUploadRequest]) (*connect.Response[v1.AbortMultipartUploadResponse], error)
@@ -990,7 +993,10 @@ type VideoServiceHandler interface {
 	// unless the upload was created with processing "none" (see CompleteUpload).
 	// Repeating a completion that already succeeded returns the video as it is
 	// now; an upload_id that is not open otherwise answers
-	// multipart_upload_not_found.
+	// multipart_upload_not_found. An assembled file larger than the app's
+	// max_upload_size_bytes (or the free trial's limit) is refused with
+	// max_upload_size_exceeded whatever size_bytes declared: the file is deleted
+	// and the video moves to "error".
 	CompleteMultipartUpload(context.Context, *connect.Request[v1.CompleteMultipartUploadRequest]) (*connect.Response[v1.CompleteMultipartUploadResponse], error)
 	// Abort a multipart upload, cleaning up S3 parts and deleting the video record.
 	AbortMultipartUpload(context.Context, *connect.Request[v1.AbortMultipartUploadRequest]) (*connect.Response[v1.AbortMultipartUploadResponse], error)

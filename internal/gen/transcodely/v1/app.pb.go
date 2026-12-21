@@ -1275,7 +1275,11 @@ type HostingConfig struct {
 	// Max upload file size in bytes (0 = no limit). Enforced at CreateUpload and
 	// CreateMultipartUpload against the request's declared size_bytes, on top of
 	// the fixed 5 GB per-request ceiling; over-limit requests are rejected with
-	// error code "max_upload_size_exceeded" before anything is created. Not
+	// error code "max_upload_size_exceeded" before anything is created.
+	// CompleteMultipartUpload also measures the assembled file and refuses one
+	// over the limit with the same error code; the file is deleted and the video
+	// moves to "error". That check reads the limit when the upload completes, so
+	// a change made while an upload is in flight applies to it. Not
 	// enforced by CreateFromUrl, whose source size is unknown until the worker
 	// fetches the URL.
 	MaxUploadSizeBytes *int64 `protobuf:"varint,2,opt,name=max_upload_size_bytes,json=maxUploadSizeBytes,proto3,oneof" json:"max_upload_size_bytes,omitempty"`

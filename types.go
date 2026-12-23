@@ -21,6 +21,13 @@ type (
 	SegmentConfig       = v1.SegmentConfig
 	ExecutionTiming     = v1.ExecutionTiming
 
+	// InputTransfer is how much of a job's source has been fetched so far.
+	// Reach it through Job.GetInputTransfer(), which is nil except while the
+	// source is being fetched; nil does not mean that a job is stuck.
+	// TotalBytes is nil when the size of the source is not known, so check it
+	// before computing a percentage.
+	InputTransfer = v1.InputTransfer
+
 	// OutputReport is what a produced file turned out to be — container, video
 	// and audio properties, and duration, measured from the encoded file rather
 	// than copied from the request — together with the verdict of comparing

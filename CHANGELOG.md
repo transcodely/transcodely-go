@@ -4,6 +4,20 @@ All notable changes to the Transcodely Go SDK will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Breaking changes are allowed on minor bumps until v1.0.0.
 
+## [0.3.31](https://github.com/transcodely/transcodely-go/compare/v0.3.30...v0.3.31) (2026-12-23)
+
+
+### Features
+
+* source fetch progress on jobs ([#106](https://github.com/transcodely/transcodely-go/issues/106)) ([47def50](https://github.com/transcodely/transcodely-go/commit/47def506658c56543ffe374cd343e677de2db3f3))
+
+
+### Documentation
+
+* clarify source fetch progress comments ([#107](https://github.com/transcodely/transcodely-go/issues/107)) ([48e82a2](https://github.com/transcodely/transcodely-go/commit/48e82a2fa04773ad8e644c4d83f72669f1a0caec))
+* sync proto comments for multipart upload size limit ([#105](https://github.com/transcodely/transcodely-go/issues/105)) ([2ee915b](https://github.com/transcodely/transcodely-go/commit/2ee915bbad3887c407484934b64ea5f6d2edf54c))
+* sync proto comments for output download url and webhook api_version ([#103](https://github.com/transcodely/transcodely-go/issues/103)) ([0cc1fe7](https://github.com/transcodely/transcodely-go/commit/0cc1fe72fe9195737a618dfcaf67d836e0922369))
+
 ## [0.3.30](https://github.com/transcodely/transcodely-go/compare/v0.3.29...v0.3.30) (2026-12-10)
 
 

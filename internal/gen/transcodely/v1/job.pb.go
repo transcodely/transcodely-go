@@ -2804,7 +2804,8 @@ type InputTransfer struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Bytes of the source fetched so far. Never decreases during one fetch: if
 	// the download has to restart, it holds its value until the new attempt
-	// passes it. Starts again from 0 only if the job moves to another encoder.
+	// passes it. A new fetch, for example after the job is moved to another
+	// encoder, starts over. The first value seen is usually not 0.
 	BytesReceived int64 `protobuf:"varint,1,opt,name=bytes_received,json=bytesReceived,proto3" json:"bytes_received,omitempty"`
 	// Size of the source in bytes, as announced by the server it is fetched
 	// from. Absent when the server does not announce one, in which case no

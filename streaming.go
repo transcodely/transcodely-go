@@ -8,8 +8,10 @@ import (
 )
 
 // Stream is the iterator returned by Watch RPCs. It auto-reconnects on
-// transient network failures up to (max retries) times, transparently filters
-// server heartbeats, and surfaces a single typed error via Err().
+// transient network failures, transparently filters server heartbeats, and
+// surfaces a single typed error via Err(). It gives up after (max retries)
+// failed reconnects in a row; every message received starts the count again,
+// so a watch lasts as long as the work it follows. Bound it with ctx.
 //
 //	stream := client.Jobs.Watch(ctx, jobID)
 //	defer stream.Close()
@@ -81,6 +83,8 @@ func (s *Stream[T]) Next() bool {
 			s.err = err
 			return false
 		}
+		// The connection works, so the next drop is a new incident.
+		s.retries = 0
 		if s.heartbeat != nil && s.heartbeat(msg) {
 			continue
 		}

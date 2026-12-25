@@ -139,13 +139,15 @@ func New(apiKey string, opts ...Option) (*Client, error) {
 		connect.WithInterceptors(streamingAuthInterceptor(cfg)),
 	}
 
+	watchClient := watchHTTPClient{cfg: cfg}
+
 	c := &Client{cfg: cfg}
 
 	c.Jobs = newJobs(transcodelyv1connect.NewJobServiceClient(cfg.httpClient, cfg.baseURL, unaryOpts...),
-		transcodelyv1connect.NewJobServiceClient(cfg.httpClient, cfg.baseURL, streamOpts...),
+		transcodelyv1connect.NewJobServiceClient(watchClient, cfg.baseURL, streamOpts...),
 		cfg)
 	c.Videos = newVideos(transcodelyv1connect.NewVideoServiceClient(cfg.httpClient, cfg.baseURL, unaryOpts...),
-		transcodelyv1connect.NewVideoServiceClient(cfg.httpClient, cfg.baseURL, streamOpts...),
+		transcodelyv1connect.NewVideoServiceClient(watchClient, cfg.baseURL, streamOpts...),
 		cfg)
 	c.Uploads = newUploads(c.Videos)
 	c.Presets = newPresets(transcodelyv1connect.NewPresetServiceClient(cfg.httpClient, cfg.baseURL, unaryOpts...))

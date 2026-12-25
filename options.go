@@ -18,6 +18,9 @@ type config struct {
 	userAgent   string
 	apiVersion  string
 	idempotency bool
+	// minWatchIdle is the shortest silence that ends a watch connection; see
+	// watchHTTPClient.
+	minWatchIdle time.Duration
 }
 
 func defaultConfig() *config {
@@ -30,7 +33,8 @@ func defaultConfig() *config {
 		// Auto-injection of an Idempotency-Key on POST mutations is on by default.
 		// Disable with WithAutoIdempotency(false) if your server side does not
 		// (yet) understand the header.
-		idempotency: true,
+		idempotency:  true,
+		minWatchIdle: defaultMinWatchIdle,
 	}
 }
 
@@ -53,6 +57,11 @@ func WithOrganization(orgID string) Option {
 
 // WithHTTPClient supplies a custom *http.Client. Useful for injecting a
 // shared transport, custom timeouts, proxy configuration, or test stubs.
+//
+// The client's Timeout bounds each ordinary call as a whole. A Watch has no
+// limit on its duration: there the Timeout bounds how long the server may take
+// to answer and, once the stream is open, how long it may stay silent (never
+// less than 30 seconds) before the connection is dropped and reopened.
 func WithHTTPClient(client *http.Client) Option {
 	return func(c *config) {
 		if client != nil {

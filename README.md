@@ -68,8 +68,9 @@ The SDK mirrors Stripe's Go conventions:
 - **Auto-pagination** via `*Iter[T]` — `Next()` / `Current()` / `Err()`.
 - **Auto-idempotency** — `Create` mutations get a UUIDv4 `Idempotency-Key`
   unless you set one yourself.
-- **Streaming watches** via `*Stream[T]` — heartbeats are filtered, network
-  blips reconnect transparently.
+- **Streaming watches** via `*Stream[T]` — heartbeats are filtered, lost
+  connections reconnect transparently, and a watch lasts as long as the job or
+  video it follows. Bound it with `ctx` if you need a limit.
 - **Wire format** is the same custom snake_case + lowercase-enum JSON the
   TypeScript and Python SDKs use, ported verbatim from the api repo's
   `internal/connect/codec.go`.
@@ -1047,7 +1048,7 @@ token is a secret: never log the params that carry it.
 | Option | Default | Notes |
 |---|---|---|
 | `WithBaseURL(url)` | `https://api.transcodely.com` | Override for staging or self-hosted |
-| `WithHTTPClient(c)` | `&http.Client{Timeout: 60s}` | Inject a custom transport |
+| `WithHTTPClient(c)` | `&http.Client{Timeout: 60s}` | Inject a custom transport. The timeout covers each ordinary call; on a watch it covers silence, not the total duration |
 | `WithMaxRetries(n)` | `2` | Network errors, 5xx, 429, 503 are retried with jitter |
 | `WithUserAgent(ua)` | — | Appended to the default `transcodely-go/<version>` |
 | `WithAPIVersion(v)` | calendar version baked at SDK build time | Sent as `Transcodely-Version` header |

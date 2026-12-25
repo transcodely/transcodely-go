@@ -407,11 +407,21 @@ and appears on the invoice as "Retained source videos". Sources inside their
 retention window are free.
 
 ```go
+info, err := os.Stat("talk.mp4")
+if err != nil {
+    log.Fatal(err)
+}
+
 // At creation (also on VideoCreateFromUrlParams and the multipart create).
 upload, err := client.Videos.CreateUpload(ctx, &transcodely.UploadCreateParams{
     Filename:     "talk.mp4",
+    ContentType:  "video/mp4",
+    SizeBytes:    info.Size(),
     SourcePinned: proto.Bool(true),
 })
+if err != nil {
+    log.Fatal(err)
+}
 
 // Or later.
 video, err := client.Videos.Update(ctx, &transcodely.VideoUpdateParams{
@@ -489,11 +499,21 @@ it on `UploadCreateParams`, `MultipartCreateParams` or
 `VideoCreateFromUrlParams`, and change or clear it with `Videos.Update`:
 
 ```go
+info, err := os.Stat("talk.mp4")
+if err != nil {
+    log.Fatal(err)
+}
+
 // Keep the video for 30 days.
 upload, err := client.Videos.CreateUpload(ctx, &transcodely.UploadCreateParams{
-    Filename:  "talk.mp4",
-    ExpiresAt: timestamppb.New(time.Now().Add(30 * 24 * time.Hour)),
+    Filename:    "talk.mp4",
+    ContentType: "video/mp4",
+    SizeBytes:   info.Size(),
+    ExpiresAt:   timestamppb.New(time.Now().Add(30 * 24 * time.Hour)),
 })
+if err != nil {
+    log.Fatal(err)
+}
 
 // Keep it after all.
 video, err := client.Videos.Update(ctx, &transcodely.VideoUpdateParams{
@@ -596,9 +616,12 @@ code, `invalid_argument`.
 
 ## Origins
 
-An **origin** tells Transcodely where to read source media from. Create one with
-`client.Origins.Create` — the provider is inferred from which config block you
-set, so there is no `provider` field to pass.
+An **origin** is a storage location Transcodely reads source media from, writes
+outputs to, or both. Create one with `client.Origins.Create` — the provider is
+inferred from which config block you set, so there is no `provider` field to
+pass. `Permissions` is required: `OriginPermissionRead`,
+`OriginPermissionWrite` or both. An origin used as `OutputOriginId` needs
+write; HTTP origins are read-only.
 
 ### Amazon S3
 
@@ -621,7 +644,8 @@ origin, err := client.Origins.Create(ctx, &transcodely.OriginCreateParams{
 
 ```go
 origin, err := client.Origins.Create(ctx, &transcodely.OriginCreateParams{
-    Name: "GCS source",
+    Name:        "GCS source",
+    Permissions: []transcodely.OriginPermission{transcodely.OriginPermissionRead},
     Gcs: &transcodely.GcsOriginConfig{
         Bucket: "my-gcs-bucket",
         Credentials: &transcodely.GcsCredentials{
@@ -635,7 +659,8 @@ origin, err := client.Origins.Create(ctx, &transcodely.OriginCreateParams{
 
 ```go
 origin, err := client.Origins.Create(ctx, &transcodely.OriginCreateParams{
-    Name: "CDN mirror",
+    Name:        "CDN mirror",
+    Permissions: []transcodely.OriginPermission{transcodely.OriginPermissionRead},
     Http: &transcodely.HttpOriginConfig{
         BaseUrl: "https://media.example.com",
     },
@@ -696,7 +721,7 @@ created, err := client.IngestRules.Create(ctx, &transcodely.IngestRuleCreatePara
         MinBytes: 1024, // ignore the zero-byte placeholder some clients write first
     },
     Action: &transcodely.IngestRuleAction{
-        Outputs:  []*transcodely.OutputSpec{{Preset: proto.String("web_1080p_standard")}},
+        Outputs:  []*transcodely.OutputSpec{{Preset: proto.String("h264_film_1080p_standard")}},
         Managed:  true, // host and deliver the result; set OutputOriginId for your own bucket
         Priority: transcodely.JobPriorityStandard,
     },
@@ -731,9 +756,10 @@ if err := events.Err(); err != nil {
 ```
 
 A `skipped` event names why in `GetReason()` — `filter_prefix`, `filter_suffix`,
-`filter_content_type`, `filter_size`, `bucket_mismatch`, `rule_disabled`, or
-`duplicate`. A `failed` one carries the API error code that refused the job,
-such as `limit_exceeded`.
+`filter_content_type`, `filter_size`, `bucket_mismatch`, `rule_disabled`,
+`duplicate`, or `reserved_object` (the file Transcodely writes to validate an
+origin). A `failed` one carries the API error code that refused the job, such as
+`limit_exceeded`.
 
 Deduplication is permanent: an object is identified by (rule, bucket, key,
 etag), so re-sending the event or re-uploading the same bytes produces nothing.
@@ -1041,8 +1067,9 @@ that payment setup is not open yet rather than a button that fails.
 The protos and `Imports.Preview`, `Imports.UpdateSourceCredentials` and
 `Imports.ExportMapping` describe importing a Vimeo library, but Vimeo import
 is **not available yet**. Every request with a `vimeo` source is refused with
-`*InvalidRequestError`, code `parameter_unsupported` ("Vimeo import is not
-available yet."), before anything is stored or Vimeo is called. A Vimeo access
+`*InvalidRequestError` before anything is stored or Vimeo is called:
+`ErrorCode()` is `validation_error`, and `Errors()[0].Description` is
+`[parameter_unsupported] Vimeo import is not available yet.` A Vimeo access
 token is a secret: never log the params that carry it.
 
 ## Configuration
@@ -1051,7 +1078,7 @@ token is a secret: never log the params that carry it.
 |---|---|---|
 | `WithBaseURL(url)` | `https://api.transcodely.com` | Override for staging or self-hosted |
 | `WithHTTPClient(c)` | `&http.Client{Timeout: 60s}` | Inject a custom transport. The timeout covers each ordinary call; on a watch it covers silence, not the total duration |
-| `WithMaxRetries(n)` | `2` | Network errors, 5xx, 429, 503 are retried with jitter |
+| `WithMaxRetries(n)` | `2` | Network errors, timeouts, 503 and rate-limit 429s are retried with jitter. HTTP 500 and quota 429s such as `limit_exceeded` are returned at once |
 | `WithUserAgent(ua)` | — | Appended to the default `transcodely-go/<version>` |
 | `WithAPIVersion(v)` | calendar version baked at SDK build time | Sent as `Transcodely-Version` header |
 | `WithAutoIdempotency(b)` | `true` | Auto-generate a UUIDv4 `Idempotency-Key` on `Create` calls, `Videos.CreateFromUrl` and import state changes |

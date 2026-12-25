@@ -35,6 +35,18 @@ func TestIsMutating(t *testing.T) {
 		// so it stays unkeyed; see PlaybackSigningKeys.Rotate.
 		{"/transcodely.v1.PlaybackSigningKeyService/Rotate", false},
 		{"/transcodely.v1.PlaybackSigningKeyService/Delete", false},
+		// A duplicate would encode, and bill, the video twice.
+		{"/transcodely.v1.VideoService/CreateFromUrl", true},
+		// A duplicate would deliver every event twice, one copy signed with a
+		// secret nobody received.
+		{"/transcodely.v1.WebhookService/CreateWebhookEndpoint", true},
+		{"/transcodely.v1.WebhookService/UpdateWebhookEndpoint", false},
+		{"/transcodely.v1.WebhookService/RotateWebhookSecret", false},
+		// The answer carries a signed upload URL the API never replays, so a
+		// key would turn a retry that works into a conflict. The duplicate is
+		// an empty upload.
+		{"/transcodely.v1.VideoService/CreateUpload", false},
+		{"/transcodely.v1.VideoService/CreateMultipartUpload", false},
 		// No way to look an export up but by the returned id: a keyed replay
 		// would hide it. See Videos.CreateProgressExport.
 		{"/transcodely.v1.VideoService/CreateProgressExport", false},
@@ -113,6 +125,15 @@ func TestBackoff_FallsBackToExponentialJitter(t *testing.T) {
 		got := backoff(attempt, plain)
 		if got < 0 || got >= max {
 			t.Errorf("attempt=%d: got %v, want [0, %v)", attempt, got, max)
+		}
+	}
+}
+
+// WithMaxRetries has no upper limit, so the exponential must not overflow.
+func TestBackoff_StaysCappedAtHighAttempts(t *testing.T) {
+	for attempt := 6; attempt <= 2000; attempt++ {
+		if got := backoff(attempt, errors.New("transient")); got < 0 || got >= 4*time.Second {
+			t.Fatalf("attempt=%d: got %v, want [0, 4s)", attempt, got)
 		}
 	}
 }

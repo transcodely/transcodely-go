@@ -152,6 +152,32 @@ func TestStream_GivesUpAfterMaxReconnects(t *testing.T) {
 	}
 }
 
+// WithMaxRetries counts reconnects in a row: a connection that delivered
+// something, a heartbeat included, starts the count again.
+func TestStream_ReconnectCountResetsAfterAReceivedMessage(t *testing.T) {
+	const heartbeat = 0
+	calls := 0
+	open := func(_ context.Context) (streamConn[int], error) {
+		calls++
+		if calls == 4 {
+			return &fakeConn[int]{steps: []fakeStep[int]{{event: 99}}}, nil
+		}
+		return &fakeConn[int]{steps: []fakeStep[int]{
+			{event: heartbeat},
+			{err: &APIConnectionError{baseError: baseError{msg: "dropped"}}},
+		}}, nil
+	}
+	s := newStream(context.Background(), 1, func(n int) bool { return n == heartbeat }, open)
+	defer s.Close()
+
+	if !s.Next() || s.Current() != 99 {
+		t.Fatalf("Current() = %d, Err() = %v; want 99 from the 4th connection", s.Current(), s.Err())
+	}
+	if calls != 4 {
+		t.Errorf("opener was called %d times, want 4", calls)
+	}
+}
+
 func TestStream_CloseIsIdempotent(t *testing.T) {
 	open := func(_ context.Context) (streamConn[int], error) {
 		return &fakeConn[int]{steps: []fakeStep[int]{{event: 1}}}, nil

@@ -19,8 +19,9 @@ func newUsers(c transcodelyv1connect.UserServiceClient) *Users {
 	return &Users{client: c}
 }
 
-// GetMe returns the user identified by the current API key, including the
-// organizations they belong to.
+// GetMe returns the signed-in user, including the organizations they belong
+// to. It requires a dashboard session token: an API key belongs to an app, not
+// to a user, so a valid key is still refused with an *AuthenticationError.
 func (u *Users) GetMe(ctx context.Context) (*UserWithOrganizations, error) {
 	resp, err := u.client.GetMe(ctx, connect.NewRequest(&v1.GetMeRequest{}))
 	if err != nil {
@@ -38,7 +39,8 @@ func (u *Users) Get(ctx context.Context, id string) (*User, error) {
 	return resp.Msg.GetUser(), nil
 }
 
-// UpdateMe mutates the current user's profile.
+// UpdateMe mutates the signed-in user's profile. Like [Users.GetMe] it requires
+// a dashboard session token; API keys are refused with an *AuthenticationError.
 func (u *Users) UpdateMe(ctx context.Context, params *UserUpdateMeParams) (*User, error) {
 	if params == nil {
 		params = &UserUpdateMeParams{}

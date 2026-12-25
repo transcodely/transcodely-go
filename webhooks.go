@@ -26,6 +26,13 @@ func newWebhookEndpoints(c transcodelyv1connect.WebhookServiceClient) *WebhookEn
 // Create registers a signed HTTPS endpoint on an app. The returned endpoint's
 // GetSecret() carries the `whsec_…` signing secret — this is the only response
 // that exposes it, so store it now.
+//
+// The call carries an automatic Idempotency-Key, so with an API key the SDK's
+// own retry after a lost response never creates a second endpoint: the API
+// answers it with a *ConflictError instead. The endpoint the first attempt
+// created exists, but its secret was lost with the response; find it with
+// [WebhookEndpoints.List] and rotate its secret, or delete it and create
+// another.
 func (w *WebhookEndpoints) Create(ctx context.Context, params *WebhookEndpointCreateParams) (*WebhookEndpoint, error) {
 	if params == nil {
 		params = &WebhookEndpointCreateParams{}

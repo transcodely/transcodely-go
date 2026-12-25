@@ -3,7 +3,6 @@ package transcodely
 import (
 	"context"
 	"errors"
-	"math"
 	"math/rand"
 	"net/http"
 	"strconv"
@@ -61,7 +60,7 @@ func streamingAuthInterceptor(cfg *config) connect.Interceptor {
 
 // idempotencyInterceptor injects an Idempotency-Key header, when the caller
 // did not supply one, on every call whose duplicate would do harm: each
-// service's Create, and the import state changes listed in keyedProcedures.
+// service's Create, and the calls listed in keyedProcedures.
 // It runs outside retryInterceptor, so every retry of one call carries the
 // same key and the API gates the duplicate instead of executing it twice.
 // WithAutoIdempotency(false) turns it off.
@@ -76,27 +75,32 @@ func idempotencyInterceptor(cfg *config) connect.Interceptor {
 	})
 }
 
-// keyedProcedures are the non-Create RPCs that get an automatic
-// Idempotency-Key. A retried AddItems would append its items twice, and a
-// retried Start, Pause or Resume whose first attempt landed would be refused
+// keyedProcedures are the RPCs not named exactly Create that get an automatic
+// Idempotency-Key. A retried CreateFromUrl would encode, and bill, the video
+// twice; a retried CreateWebhookEndpoint would leave a second endpoint whose
+// secret nobody received; a retried AddItems would append its items twice; and
+// a retried Start, Pause or Resume whose first attempt landed would be refused
 // with import_invalid_state.
 //
-// The list is deliberately not "every non-read RPC". The API does not replay
-// the stored response for a duplicate key: it answers already_exists
-// ("re-fetch the resource"). For a call that is naturally idempotent (an
-// Update, a Cancel of a specific ID) an unkeyed retry after a lost response
-// returns the real result, while a keyed one would return that conflict.
+// The list is deliberately not "every non-read RPC". The API replays the first
+// response to a duplicate key from the same API key, except when that response
+// carried a secret or a signed URL: then it answers already_exists ("re-fetch
+// the resource"). For a call that is naturally idempotent (an Update, a Cancel
+// of a specific ID), or whose duplicate is harmless (CreateUpload leaves an
+// empty upload), an unkeyed retry after a lost response returns a usable
+// result, while a keyed one could return that conflict.
 var keyedProcedures = map[string]bool{
-	transcodelyv1connect.ImportServiceAddItemsProcedure: true,
-	transcodelyv1connect.ImportServiceStartProcedure:    true,
-	transcodelyv1connect.ImportServicePauseProcedure:    true,
-	transcodelyv1connect.ImportServiceResumeProcedure:   true,
+	transcodelyv1connect.VideoServiceCreateFromUrlProcedure:           true,
+	transcodelyv1connect.WebhookServiceCreateWebhookEndpointProcedure: true,
+	transcodelyv1connect.ImportServiceAddItemsProcedure:               true,
+	transcodelyv1connect.ImportServiceStartProcedure:                  true,
+	transcodelyv1connect.ImportServicePauseProcedure:                  true,
+	transcodelyv1connect.ImportServiceResumeProcedure:                 true,
 }
 
 // retryInterceptor retries transient failures with exponential backoff and
-// full jitter. Only safe-by-construction RPCs are retried automatically;
-// non-Create mutations are also retried when the SDK is responsible for the
-// Idempotency-Key (so duplicate requests are server-side deduped).
+// full jitter. Every unary RPC is retried, with or without an Idempotency-Key,
+// so an RPC whose duplicate would do harm must be matched by isMutating.
 func retryInterceptor(cfg *config) connect.Interceptor {
 	return connect.UnaryInterceptorFunc(func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
@@ -181,7 +185,8 @@ func backoff(attempt int, err error) time.Duration {
 	}
 	base := 100 * time.Millisecond
 	max := 4 * time.Second
-	exp := time.Duration(math.Pow(2, float64(attempt))) * base
+	// Capping the exponent keeps a large WithMaxRetries from overflowing.
+	exp := base << min(attempt, 10)
 	if exp > max {
 		exp = max
 	}

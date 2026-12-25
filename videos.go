@@ -53,6 +53,13 @@ func (v *Videos) CompleteUpload(ctx context.Context, params *UploadCompleteParam
 // in a single call, with no presigned-upload round-trip. The video is
 // returned in `processing` status; playback/embed URLs populate once it
 // reaches `ready` (subscribe to the video.ready webhook event or use Watch).
+//
+// The call carries an automatic Idempotency-Key, so with an API key the SDK's
+// own retry after a lost response returns the first video, or a
+// *ConflictError when the API did not keep the response, and never creates a
+// second one. Calling CreateFromUrl again is a new request with a new key: if
+// a call ended in an *APIConnectionError or a *ConflictError, look for the
+// video with [Videos.List] first.
 func (v *Videos) CreateFromUrl(ctx context.Context, params *VideoCreateFromUrlParams) (*Video, error) {
 	if params == nil {
 		params = &VideoCreateFromUrlParams{}

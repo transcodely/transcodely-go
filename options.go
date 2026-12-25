@@ -107,8 +107,9 @@ func WithAPIVersion(v string) Option {
 }
 
 // WithAutoIdempotency toggles automatic Idempotency-Key generation on Create
-// calls and on the import state changes (Imports.AddItems, Start, Pause,
-// Resume). One key is generated per call and reused on every retry of it.
+// calls, on Videos.CreateFromUrl and on the import state changes
+// (Imports.AddItems, Start, Pause, Resume). One key is generated per call and
+// reused on every retry of it.
 // Defaults to true.
 func WithAutoIdempotency(enabled bool) Option {
 	return func(c *config) { c.idempotency = enabled }

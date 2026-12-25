@@ -66,8 +66,10 @@ The SDK mirrors Stripe's Go conventions:
   and expose `ErrorCode()` and `RequestID()`. Switch on `*NotFoundError`,
   `*RateLimitError`, `*InvalidRequestError`, etc.
 - **Auto-pagination** via `*Iter[T]` — `Next()` / `Current()` / `Err()`.
-- **Auto-idempotency** — `Create` mutations get a UUIDv4 `Idempotency-Key`
-  unless you set one yourself.
+- **Auto-idempotency** — every `Create`, `Videos.CreateFromUrl`, and
+  `Imports.AddItems`, `Start`, `Pause` and `Resume` get a UUIDv4
+  `Idempotency-Key`, reused on every retry of that call. Other calls, such as
+  `Videos.CreateUpload`, are retried without one.
 - **Streaming watches** via `*Stream[T]` — heartbeats are filtered, lost
   connections reconnect transparently, and a watch lasts as long as the job or
   video it follows. Bound it with `ctx` if you need a limit.
@@ -1052,7 +1054,7 @@ token is a secret: never log the params that carry it.
 | `WithMaxRetries(n)` | `2` | Network errors, 5xx, 429, 503 are retried with jitter |
 | `WithUserAgent(ua)` | — | Appended to the default `transcodely-go/<version>` |
 | `WithAPIVersion(v)` | calendar version baked at SDK build time | Sent as `Transcodely-Version` header |
-| `WithAutoIdempotency(b)` | `true` | Auto-generate UUIDv4 `Idempotency-Key` on `Create` mutations |
+| `WithAutoIdempotency(b)` | `true` | Auto-generate a UUIDv4 `Idempotency-Key` on `Create` calls, `Videos.CreateFromUrl` and import state changes |
 
 ## Environment variables
 

@@ -4,6 +4,13 @@ All notable changes to the Transcodely Go SDK will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Breaking changes are allowed on minor bumps until v1.0.0.
 
+## [0.3.32](https://github.com/transcodely/transcodely-go/compare/v0.3.31...v0.3.32) (2026-12-25)
+
+
+### Bug Fixes
+
+* reconnect watch streams and reuse one idempotency key across retries ([#108](https://github.com/transcodely/transcodely-go/issues/108)) ([01d11f9](https://github.com/transcodely/transcodely-go/commit/01d11f9f97894b3b5a63ce036b1e2c546e71e479))
+
 ## [0.3.31](https://github.com/transcodely/transcodely-go/compare/v0.3.30...v0.3.31) (2026-12-23)
 
 

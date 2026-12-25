@@ -117,6 +117,15 @@ func TestBackoff_FallsBackToExponentialJitter(t *testing.T) {
 	}
 }
 
+// WithMaxRetries has no upper limit, so the exponential must not overflow.
+func TestBackoff_StaysCappedAtHighAttempts(t *testing.T) {
+	for attempt := 6; attempt <= 2000; attempt++ {
+		if got := backoff(attempt, errors.New("transient")); got < 0 || got >= 4*time.Second {
+			t.Fatalf("attempt=%d: got %v, want [0, 4s)", attempt, got)
+		}
+	}
+}
+
 func TestBackoff_IgnoresUnparseableRetryAfter(t *testing.T) {
 	ce := connect.NewError(connect.CodeResourceExhausted, errors.New("rate limited"))
 	ce.Meta().Set("Retry-After", "later")

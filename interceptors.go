@@ -3,7 +3,6 @@ package transcodely
 import (
 	"context"
 	"errors"
-	"math"
 	"math/rand"
 	"net/http"
 	"strconv"
@@ -181,7 +180,8 @@ func backoff(attempt int, err error) time.Duration {
 	}
 	base := 100 * time.Millisecond
 	max := 4 * time.Second
-	exp := time.Duration(math.Pow(2, float64(attempt))) * base
+	// Capping the exponent keeps a large WithMaxRetries from overflowing.
+	exp := base << min(attempt, 10)
 	if exp > max {
 		exp = max
 	}

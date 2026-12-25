@@ -178,8 +178,10 @@ func (b *Billing) GetBudget(ctx context.Context) (*Budget, error) {
 // with current-period spend recomputed. Omitting params.AmountEur clears the
 // budget; prefer [Billing.SetBudget] and [Billing.ClearBudget] for that.
 //
-// Changing the amount never re-sends an alert step already sent this period —
-// see Budget.NotifiedSteps.
+// Changing the amount never sends an alert at the moment of the change: a step
+// the spend already sits above is skipped silently. It does re-arm the steps
+// against the new amount, so a step crossed after the change sends again even
+// if it was sent under the old one; see Budget.NotifiedSteps.
 func (b *Billing) UpdateBudget(ctx context.Context, params *BudgetUpdateParams) (*Budget, error) {
 	if params == nil {
 		params = &BudgetUpdateParams{}
@@ -193,7 +195,8 @@ func (b *Billing) UpdateBudget(ctx context.Context, params *BudgetUpdateParams) 
 
 // SetBudget sets the organization's monthly budget in EUR (must be greater than
 // 0). Alert emails go out at 50%, 80% and 100% of it, once each per billing
-// period. Nothing is enforced at any step.
+// period for the current budget; changing the amount re-arms them, see
+// [Billing.UpdateBudget]. Nothing is enforced at any step.
 func (b *Billing) SetBudget(ctx context.Context, amountEUR float64) (*Budget, error) {
 	return b.UpdateBudget(ctx, &BudgetUpdateParams{AmountEur: proto.Float64(amountEUR)})
 }

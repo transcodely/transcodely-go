@@ -2960,7 +2960,9 @@ type Job struct {
 	// Execution timing and telemetry (populated after processing starts).
 	// Non-optional so EmitUnpopulated emits as null when not set.
 	Execution *ExecutionTiming `protobuf:"bytes,24,opt,name=execution,proto3" json:"execution,omitempty"`
-	// Thumbnail generation specifications (echoed from request).
+	// Thumbnail generation specifications: the ones in the request or, when it
+	// sent none, any added automatically for a hosted video (its poster and
+	// hover previews).
 	Thumbnails []*ThumbnailSpec `protobuf:"bytes,25,rep,name=thumbnails,proto3" json:"thumbnails,omitempty"`
 	// Generated thumbnail artifacts (populated after the job completes). Each
 	// entry carries the worker-built storage `url` plus `mode`/`index` to

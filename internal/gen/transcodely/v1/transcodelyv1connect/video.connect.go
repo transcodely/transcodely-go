@@ -51,6 +51,9 @@ const (
 	// VideoServiceGetUploadPartUrlsProcedure is the fully-qualified name of the VideoService's
 	// GetUploadPartUrls RPC.
 	VideoServiceGetUploadPartUrlsProcedure = "/transcodely.v1.VideoService/GetUploadPartUrls"
+	// VideoServiceGetMultipartUploadProcedure is the fully-qualified name of the VideoService's
+	// GetMultipartUpload RPC.
+	VideoServiceGetMultipartUploadProcedure = "/transcodely.v1.VideoService/GetMultipartUpload"
 	// VideoServiceCompleteMultipartUploadProcedure is the fully-qualified name of the VideoService's
 	// CompleteMultipartUpload RPC.
 	VideoServiceCompleteMultipartUploadProcedure = "/transcodely.v1.VideoService/CompleteMultipartUpload"
@@ -168,6 +171,12 @@ type VideoServiceClient interface {
 	// Get fresh presigned URLs for specific part numbers of an in-progress
 	// multipart upload. Use this to fetch URLs in batches or refresh expired ones.
 	GetUploadPartUrls(context.Context, *connect.Request[v1.GetUploadPartUrlsRequest]) (*connect.Response[v1.GetUploadPartUrlsResponse], error)
+	// Get an open multipart upload with the parts the storage bucket already
+	// holds, so a client that lost its state (a reloaded page, a restarted
+	// process) can upload only what is missing and then complete. Read-only.
+	// An upload that is not open (completed, aborted or expired) answers
+	// multipart_upload_not_found.
+	GetMultipartUpload(context.Context, *connect.Request[v1.GetMultipartUploadRequest]) (*connect.Response[v1.GetMultipartUploadResponse], error)
 	// Complete a multipart upload by providing ETags from all uploaded parts.
 	// Assembles the parts in S3, then triggers processing (probe + transcode),
 	// unless the upload was created with processing "none" (see CompleteUpload).
@@ -559,6 +568,12 @@ func NewVideoServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(videoServiceMethods.ByName("GetUploadPartUrls")),
 			connect.WithClientOptions(opts...),
 		),
+		getMultipartUpload: connect.NewClient[v1.GetMultipartUploadRequest, v1.GetMultipartUploadResponse](
+			httpClient,
+			baseURL+VideoServiceGetMultipartUploadProcedure,
+			connect.WithSchema(videoServiceMethods.ByName("GetMultipartUpload")),
+			connect.WithClientOptions(opts...),
+		),
 		completeMultipartUpload: connect.NewClient[v1.CompleteMultipartUploadRequest, v1.CompleteMultipartUploadResponse](
 			httpClient,
 			baseURL+VideoServiceCompleteMultipartUploadProcedure,
@@ -749,6 +764,7 @@ type videoServiceClient struct {
 	createFromUrl           *connect.Client[v1.CreateFromUrlRequest, v1.CreateFromUrlResponse]
 	createMultipartUpload   *connect.Client[v1.CreateMultipartUploadRequest, v1.CreateMultipartUploadResponse]
 	getUploadPartUrls       *connect.Client[v1.GetUploadPartUrlsRequest, v1.GetUploadPartUrlsResponse]
+	getMultipartUpload      *connect.Client[v1.GetMultipartUploadRequest, v1.GetMultipartUploadResponse]
 	completeMultipartUpload *connect.Client[v1.CompleteMultipartUploadRequest, v1.CompleteMultipartUploadResponse]
 	abortMultipartUpload    *connect.Client[v1.AbortMultipartUploadRequest, v1.AbortMultipartUploadResponse]
 	get                     *connect.Client[v1.GetVideoRequest, v1.GetVideoResponse]
@@ -804,6 +820,11 @@ func (c *videoServiceClient) CreateMultipartUpload(ctx context.Context, req *con
 // GetUploadPartUrls calls transcodely.v1.VideoService.GetUploadPartUrls.
 func (c *videoServiceClient) GetUploadPartUrls(ctx context.Context, req *connect.Request[v1.GetUploadPartUrlsRequest]) (*connect.Response[v1.GetUploadPartUrlsResponse], error) {
 	return c.getUploadPartUrls.CallUnary(ctx, req)
+}
+
+// GetMultipartUpload calls transcodely.v1.VideoService.GetMultipartUpload.
+func (c *videoServiceClient) GetMultipartUpload(ctx context.Context, req *connect.Request[v1.GetMultipartUploadRequest]) (*connect.Response[v1.GetMultipartUploadResponse], error) {
+	return c.getMultipartUpload.CallUnary(ctx, req)
 }
 
 // CompleteMultipartUpload calls transcodely.v1.VideoService.CompleteMultipartUpload.
@@ -988,6 +1009,12 @@ type VideoServiceHandler interface {
 	// Get fresh presigned URLs for specific part numbers of an in-progress
 	// multipart upload. Use this to fetch URLs in batches or refresh expired ones.
 	GetUploadPartUrls(context.Context, *connect.Request[v1.GetUploadPartUrlsRequest]) (*connect.Response[v1.GetUploadPartUrlsResponse], error)
+	// Get an open multipart upload with the parts the storage bucket already
+	// holds, so a client that lost its state (a reloaded page, a restarted
+	// process) can upload only what is missing and then complete. Read-only.
+	// An upload that is not open (completed, aborted or expired) answers
+	// multipart_upload_not_found.
+	GetMultipartUpload(context.Context, *connect.Request[v1.GetMultipartUploadRequest]) (*connect.Response[v1.GetMultipartUploadResponse], error)
 	// Complete a multipart upload by providing ETags from all uploaded parts.
 	// Assembles the parts in S3, then triggers processing (probe + transcode),
 	// unless the upload was created with processing "none" (see CompleteUpload).
@@ -1375,6 +1402,12 @@ func NewVideoServiceHandler(svc VideoServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(videoServiceMethods.ByName("GetUploadPartUrls")),
 		connect.WithHandlerOptions(opts...),
 	)
+	videoServiceGetMultipartUploadHandler := connect.NewUnaryHandler(
+		VideoServiceGetMultipartUploadProcedure,
+		svc.GetMultipartUpload,
+		connect.WithSchema(videoServiceMethods.ByName("GetMultipartUpload")),
+		connect.WithHandlerOptions(opts...),
+	)
 	videoServiceCompleteMultipartUploadHandler := connect.NewUnaryHandler(
 		VideoServiceCompleteMultipartUploadProcedure,
 		svc.CompleteMultipartUpload,
@@ -1567,6 +1600,8 @@ func NewVideoServiceHandler(svc VideoServiceHandler, opts ...connect.HandlerOpti
 			videoServiceCreateMultipartUploadHandler.ServeHTTP(w, r)
 		case VideoServiceGetUploadPartUrlsProcedure:
 			videoServiceGetUploadPartUrlsHandler.ServeHTTP(w, r)
+		case VideoServiceGetMultipartUploadProcedure:
+			videoServiceGetMultipartUploadHandler.ServeHTTP(w, r)
 		case VideoServiceCompleteMultipartUploadProcedure:
 			videoServiceCompleteMultipartUploadHandler.ServeHTTP(w, r)
 		case VideoServiceAbortMultipartUploadProcedure:
@@ -1654,6 +1689,10 @@ func (UnimplementedVideoServiceHandler) CreateMultipartUpload(context.Context, *
 
 func (UnimplementedVideoServiceHandler) GetUploadPartUrls(context.Context, *connect.Request[v1.GetUploadPartUrlsRequest]) (*connect.Response[v1.GetUploadPartUrlsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("transcodely.v1.VideoService.GetUploadPartUrls is not implemented"))
+}
+
+func (UnimplementedVideoServiceHandler) GetMultipartUpload(context.Context, *connect.Request[v1.GetMultipartUploadRequest]) (*connect.Response[v1.GetMultipartUploadResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("transcodely.v1.VideoService.GetMultipartUpload is not implemented"))
 }
 
 func (UnimplementedVideoServiceHandler) CompleteMultipartUpload(context.Context, *connect.Request[v1.CompleteMultipartUploadRequest]) (*connect.Response[v1.CompleteMultipartUploadResponse], error) {

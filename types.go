@@ -125,8 +125,11 @@ type (
 	VideoFreeTrial   = v1.VideoFreeTrial
 	UploadPart       = v1.UploadPart
 	CompletedPart    = v1.CompletedPart
-	UsageSummary     = v1.UsageSummary
-	DailyUsage       = v1.DailyUsage
+	// UploadedPart is a part of an open multipart upload the storage bucket
+	// already holds (see Videos.GetMultipartUpload).
+	UploadedPart = v1.UploadedPart
+	UsageSummary = v1.UsageSummary
+	DailyUsage   = v1.DailyUsage
 
 	// RegionEgressUsage is one delivery region's share of a UsageSummary's
 	// egress; RegionEgressBytes is the same per day on a DailyUsage.
@@ -434,6 +437,8 @@ type (
 	VideoCreateFromUrlParams           = v1.CreateFromUrlRequest
 	MultipartCreateParams              = v1.CreateMultipartUploadRequest
 	MultipartPartURLsParams            = v1.GetUploadPartUrlsRequest
+	MultipartGetParams                 = v1.GetMultipartUploadRequest
+	MultipartGetResponse               = v1.GetMultipartUploadResponse
 	MultipartCompleteParams            = v1.CompleteMultipartUploadRequest
 	MultipartAbortParams               = v1.AbortMultipartUploadRequest
 

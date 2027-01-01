@@ -4,6 +4,13 @@ All notable changes to the Transcodely Go SDK will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Breaking changes are allowed on minor bumps until v1.0.0.
 
+## [0.3.33](https://github.com/transcodely/transcodely-go/compare/v0.3.32...v0.3.33) (2027-01-01)
+
+
+### Features
+
+* add GetMultipartUpload to resume multipart uploads ([#110](https://github.com/transcodely/transcodely-go/issues/110)) ([9c93ca9](https://github.com/transcodely/transcodely-go/commit/9c93ca99b71510e4707599933e69d6a1ca1ba85b))
+
 ## [0.3.32](https://github.com/transcodely/transcodely-go/compare/v0.3.31...v0.3.32) (2026-12-25)
 
 

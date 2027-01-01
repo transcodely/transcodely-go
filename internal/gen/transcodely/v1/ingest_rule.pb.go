@@ -481,6 +481,10 @@ type IngestRuleAction struct {
 	// In addition to the job variables it accepts {input_key}, {input_name} (the
 	// key's last segment without its extension) and {input_dir} (everything
 	// before the last segment), so outputs can mirror the source layout.
+	//
+	// Do not write outputs where the rule's own filters match them in the bucket
+	// it watches: each output would start another billed job. Such a rule may be
+	// refused. Write outside filters.prefix, or to another bucket.
 	OutputPathTemplate *string `protobuf:"bytes,4,opt,name=output_path_template,json=outputPathTemplate,proto3,oneof" json:"output_path_template,omitempty"`
 	// Thumbnail specifications, as CreateJobRequest.thumbnails.
 	Thumbnails []*ThumbnailSpec `protobuf:"bytes,5,rep,name=thumbnails,proto3" json:"thumbnails,omitempty"`
@@ -607,6 +611,8 @@ type StorageEvent struct {
 	// object Transcodely writes under the origin's base path to validate it,
 	// `.transcodely-validation` or an older timestamped
 	// `.transcodely-validation-<ts>`, never ingested whatever the filters),
+	// "own_output" (the object was written by a job this rule created, so
+	// ingesting it would make the rule trigger itself),
 	// or the API error code that refused the job.
 	Reason string `protobuf:"bytes,11,opt,name=reason,proto3" json:"reason,omitempty"`
 	// The job created from this event, if one was.

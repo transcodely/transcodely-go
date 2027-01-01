@@ -109,6 +109,10 @@ type BillingServiceClient interface {
 	//
 	// Fails with reason "billing_setup_unavailable" when billing setup cannot be
 	// completed right now; nothing is saved or charged in that case.
+	//
+	// An organization suspended for an unpaid bill gets a session only while the
+	// payment provider can still collect that bill. After that, and for any other
+	// suspension, the call fails with reason "org_suspended" and creates nothing.
 	CreateBillingPortalSession(context.Context, *connect.Request[v1.CreateBillingPortalSessionRequest]) (*connect.Response[v1.CreateBillingPortalSessionResponse], error)
 	// Retrieve the organization's monthly budget together with the spend it is
 	// measured against, in one call: everything a budget card needs.
@@ -315,6 +319,10 @@ type BillingServiceHandler interface {
 	//
 	// Fails with reason "billing_setup_unavailable" when billing setup cannot be
 	// completed right now; nothing is saved or charged in that case.
+	//
+	// An organization suspended for an unpaid bill gets a session only while the
+	// payment provider can still collect that bill. After that, and for any other
+	// suspension, the call fails with reason "org_suspended" and creates nothing.
 	CreateBillingPortalSession(context.Context, *connect.Request[v1.CreateBillingPortalSessionRequest]) (*connect.Response[v1.CreateBillingPortalSessionResponse], error)
 	// Retrieve the organization's monthly budget together with the spend it is
 	// measured against, in one call: everything a budget card needs.

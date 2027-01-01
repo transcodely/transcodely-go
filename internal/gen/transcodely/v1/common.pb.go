@@ -204,7 +204,10 @@ const (
 	Resolution_RESOLUTION_1080P       Resolution = 3 // Full HD: up to 1080p (~2.07M pixels)
 	Resolution_RESOLUTION_1440P       Resolution = 4 // QHD: up to 1440p (~3.69M pixels)
 	Resolution_RESOLUTION_2160P       Resolution = 5 // 4K UHD: up to 2160p (~8.29M pixels)
-	Resolution_RESOLUTION_4320P       Resolution = 6 // 8K UHD: above 2160p
+	// 8K UHD: above 2160p. Not available for encoding yet: outputs are not resized
+	// to it, and naming it without an explicit width and height may be refused.
+	// It is still the pricing tier of custom dimensions above 2160p.
+	Resolution_RESOLUTION_4320P Resolution = 6
 )
 
 // Enum value maps for Resolution.
@@ -753,8 +756,9 @@ const (
 	// finishes, playback keeps serving, and the dashboard stays fully readable.
 	DunningStage_DUNNING_STAGE_SOFT_LIMITED DunningStage = 4
 	// Day 14 — the organization is suspended: API keys refused, public playback
-	// stopped. Dashboard reads stay open and Cancel stays allowed, so a suspended
-	// customer can still see what they owe, pay it, and stop their own meter.
+	// stopped, and the dashboard refused. The exception is billing: the billing
+	// profile, statements and balance stay readable, and the payment page still
+	// opens while the payment provider can collect the unpaid charge.
 	DunningStage_DUNNING_STAGE_SUSPENDED DunningStage = 5
 	// Day 45 — the T-14 notice naming the exact date stored media goes. Nothing
 	// new is enforced here; the mail IS the event.

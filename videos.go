@@ -95,6 +95,22 @@ func (v *Videos) GetUploadPartURLs(ctx context.Context, params *MultipartPartURL
 	return resp.Msg, nil
 }
 
+// GetMultipartUpload returns an open multipart upload with the parts the
+// storage bucket already holds, so a client that lost its state can upload only
+// what is missing and then complete. UploadId is optional; the response carries
+// it. An upload that is not open (completed, aborted or expired) fails with
+// multipart_upload_not_found.
+func (v *Videos) GetMultipartUpload(ctx context.Context, params *MultipartGetParams) (*MultipartGetResponse, error) {
+	if params == nil {
+		params = &MultipartGetParams{}
+	}
+	resp, err := v.client.GetMultipartUpload(ctx, connect.NewRequest(params))
+	if err != nil {
+		return nil, fromConnectError(err)
+	}
+	return resp.Msg, nil
+}
+
 // CompleteMultipartUpload finalises a multipart upload. Pass the etags
 // returned by S3 / GCS for each part.
 func (v *Videos) CompleteMultipartUpload(ctx context.Context, params *MultipartCompleteParams) (*Video, error) {

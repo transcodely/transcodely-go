@@ -281,17 +281,25 @@ func (x *VideoSettings) GetDeblock() string {
 }
 
 // Full audio encoding settings.
+//
+// Not applied to jobs yet. Whatever these say, an output's audio is AAC (Opus
+// in WebM), stereo, 128 kbps. Creating or updating a preset with codec mp3 or
+// flac, a sample_rate, channels other than 2, or normalize may be refused. A
+// different bitrate_kbps, and Opus outside WebM, are accepted but have no
+// effect. To leave the audio out, set disable_audio on the preset.
 type AudioSettings struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Audio codec to use.
+	// Audio codec: aac or opus. mp3 and flac are not applied; see AudioSettings.
 	Codec AudioCodec `protobuf:"varint,1,opt,name=codec,proto3,enum=transcodely.v1.AudioCodec" json:"codec,omitempty"`
-	// Target bitrate in kbps (32-512).
+	// Target bitrate in kbps (32-512). Not applied yet; see AudioSettings.
 	BitrateKbps int32 `protobuf:"varint,2,opt,name=bitrate_kbps,json=bitrateKbps,proto3" json:"bitrate_kbps,omitempty"`
-	// Sample rate in Hz (0 = keep original, common: 44100, 48000).
+	// Sample rate in Hz (0 = keep original, common: 44100, 48000). Not
+	// applied yet; see AudioSettings.
 	SampleRate *int32 `protobuf:"varint,3,opt,name=sample_rate,json=sampleRate,proto3,oneof" json:"sample_rate,omitempty"`
-	// Number of audio channels (0 = keep original, max 8).
+	// Number of audio channels (0 = unset). Outputs are always
+	// stereo; see AudioSettings.
 	Channels *int32 `protobuf:"varint,4,opt,name=channels,proto3,oneof" json:"channels,omitempty"`
-	// Apply loudness normalization (EBU R128).
+	// Apply loudness normalization (EBU R128). Not applied yet; see AudioSettings.
 	Normalize     *bool `protobuf:"varint,5,opt,name=normalize,proto3,oneof" json:"normalize,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -517,6 +525,8 @@ type Preset struct {
 	QualityTier QualityTier `protobuf:"varint,12,opt,name=quality_tier,json=qualityTier,proto3,enum=transcodely.v1.QualityTier" json:"quality_tier,omitempty"`
 	// Estimated cost per minute of encoded video (EUR).
 	// Calculated from codec, resolution, framerate, and quality multipliers.
+	// Does not include the per-job processing fee. Assumes 30 fps when the preset
+	// sets no framerate.
 	EstimatedCostPerMinute *float64 `protobuf:"fixed64,13,opt,name=estimated_cost_per_minute,json=estimatedCostPerMinute,proto3,oneof" json:"estimated_cost_per_minute,omitempty"`
 	// Whether this is a system preset (read-only, available to all apps).
 	SystemPreset bool `protobuf:"varint,14,opt,name=system_preset,json=systemPreset,proto3" json:"system_preset,omitempty"`
@@ -1302,7 +1312,8 @@ type UpdatePresetRequest struct {
 	// New quality tier (optional).
 	QualityTier *QualityTier `protobuf:"varint,12,opt,name=quality_tier,json=qualityTier,proto3,enum=transcodely.v1.QualityTier,oneof" json:"quality_tier,omitempty"`
 	// New multi-variant ABR configuration (max 20 variants).
-	// Set to replace all variants. Send empty array to clear variants.
+	// Set to replace all variants. An empty array leaves them unchanged; switching
+	// delivery_format to progressive removes them.
 	// Only valid when delivery_format is hls, dash, or cmaf.
 	Variants []*PresetVariant `protobuf:"bytes,15,rep,name=variants,proto3" json:"variants,omitempty"`
 	// New disable_audio setting (optional). When true, outputs from this preset

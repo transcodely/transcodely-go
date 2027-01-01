@@ -712,7 +712,8 @@ type BillingProfile struct {
 	// such an organization, so a dashboard can say payment setup is not open yet
 	// instead of offering a button that fails. Read-only and the same for every
 	// organization on a deployment. It does not affect an organization that
-	// already has a subscription: that one always gets a portal session.
+	// already has a subscription, which gets a portal session, or a suspended
+	// one, which never starts a checkout (see CreateBillingPortalSession).
 	CheckoutAvailable bool `protobuf:"varint,10,opt,name=checkout_available,json=checkoutAvailable,proto3" json:"checkout_available,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
